@@ -52,6 +52,7 @@ export async function forwardViaFetch({
       try {
         const upstream = await fetch(url, {
           method: 'GET',
+          cache: 'no-store',
           headers,
           signal: AbortSignal.timeout(perTryTimeout),
         });
@@ -78,7 +79,7 @@ export function jsonError(status, error) {
 /**
  * 极短 TTL 的内存缓存（每个 serverless 实例各持一份，不跨实例共享）。
  *
- * 用途：只读列表的重复查询（例如反复点选同一位学生）不必再走一次跨境往返。
+ * 用途：重复读取同一份 Markdown不必再走一次跨境往返。
  * 代价：TTL 内看不到刚生成的新数据 —— 因此默认关闭（ttlMs = 0），
  * 需要时用 Y4_CACHE_TTL_MS 打开，建议不超过 30 秒。
  * 绝不要用于 e4-protocol（会触发上游 AI 生成）。

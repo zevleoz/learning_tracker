@@ -36,6 +36,17 @@ describe('Y4 API client', () => {
     expect(result[0].name).toBe('Leo');
   });
 
+  test('exact names rank ahead of partial matches, including full-width spelling', async () => {
+    mockFetch({ body: { students: [{ id: 1, name: 'Leo Zhang' }, { id: 2, name: 'Ｌｅｏ' }] } });
+    expect((await listStudents('leo')).map(({ id }) => id)).toEqual([2, 1]);
+  });
+
+  test('an unexpected list response is reported as an error', async () => {
+    mockFetch({ body: { ok: true, items: [] } });
+    await expect(listStudents()).rejects.toMatchObject({ status: 502 });
+    await expect(listReports(48)).rejects.toMatchObject({ status: 502 });
+  });
+
   test('protocol fetch returns markdown text from correct endpoint', async () => {
     const fn = mockFetch({ ok: true, body: '# E4 协议', contentType: 'text/markdown' });
     const md = await fetchProtocol(25);

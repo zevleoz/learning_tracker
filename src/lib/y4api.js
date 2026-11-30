@@ -60,6 +60,7 @@ async function request(path, { signal, attempts = 1 } = {}) {
       const token = await getAccessToken();
       const res = await fetch(`${BASE}?path=${encodeURIComponent(path)}`, {
         method: 'GET',
+        cache: 'no-store',
         signal,
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
@@ -91,17 +92,32 @@ async function request(path, { signal, attempts = 1 } = {}) {
   throw lastErr || new Y4ApiError('Y4 请求失败', 0);
 }
 
+async function readList(res, field) {
+  const data = await res.json().catch(() => null);
+  if (data?.ok === false || !Array.isArray(data?.[field])) {
+    throw new Y4ApiError('Y4 返回的列表格式异常，请稍后重试', 502);
+  }
+  return data[field];
+}
+
+function normalizeName(value) {
+  return String(value ?? '').normalize('NFKC').trim().toLowerCase();
+}
+
 /**
  * Y4 学生列表。query 非空时在客户端按姓名做包含过滤（API 无搜索参数）。
  * @returns {Promise<Array>}
  */
 export async function listStudents(query = '', { signal } = {}) {
   const res = await request('students', { signal, attempts: 2 });
-  const data = await res.json();
-  const students = Array.isArray(data.students) ? data.students : [];
-  const q = String(query || '').trim().toLowerCase();
+  return filterY4Students(await readList(res, 'students'), query);
+}
+
+export function filterY4Students(students, query) {
+  const q = normalizeName(query);
   if (!q) return students;
-  return students.filter((s) => String(s.name || '').toLowerCase().includes(q));
+  const matches = students.filter((student) => normalizeName(student.name).includes(q));
+  return matches.sort((a, b) => Number(normalizeName(b.name) === q) - Number(normalizeName(a.name) === q));
 }
 
 /**
@@ -111,8 +127,7 @@ export async function listStudents(query = '', { signal } = {}) {
 export async function listReports(y4StudentId, { signal } = {}) {
   if (!y4StudentId) throw new Y4ApiError('缺少 Y4 学生 ID', 400);
   const res = await request(`students/${encodeURIComponent(y4StudentId)}/reports`, { signal, attempts: 2 });
-  const data = await res.json();
-  return Array.isArray(data.reports) ? data.reports : [];
+  return readList(res, 'reports');
 }
 
 /**

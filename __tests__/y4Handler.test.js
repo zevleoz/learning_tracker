@@ -90,19 +90,19 @@ describe('Y4 代理 handler 的路径解析', () => {
   });
 
   // 代理侧短缓存：默认关闭，开启后重复查询不再打上游（不依赖上游/Cloudflare 任何改动）
-  test('Y4_CACHE_TTL_MS 开启后，第二次相同请求命中缓存', async () => {
+  test('Y4_CACHE_TTL_MS 开启后，第二次相同 Markdown 请求命中缓存', async () => {
     process.env.Y4_CACHE_TTL_MS = '5000';
     const calls = mockUpstream();
     const upstreamHits = () => calls.filter((u) => u.includes('p4learning-ark')).length;
 
     const res1 = makeRes();
-    await handler({ method: 'GET', url: '/api/y4/students/48/reports', headers: { authorization: 'Bearer t' }, query: {} }, res1);
+    await handler({ method: 'GET', url: '/api/y4/reports/46/y4-md', headers: { authorization: 'Bearer t' }, query: {} }, res1);
     expect(res1.code).toBe(200);
     expect(res1.headers['X-Y4-Cache']).toBe('MISS');
     const afterFirst = upstreamHits();
 
     const res2 = makeRes();
-    await handler({ method: 'GET', url: '/api/y4/students/48/reports', headers: { authorization: 'Bearer t' }, query: {} }, res2);
+    await handler({ method: 'GET', url: '/api/y4/reports/46/y4-md', headers: { authorization: 'Bearer t' }, query: {} }, res2);
     expect(res2.code).toBe(200);
     expect(res2.headers['X-Y4-Cache']).toBe('HIT');
     expect(upstreamHits()).toBe(afterFirst); // 第二次没再打上游
@@ -117,6 +117,17 @@ describe('Y4 代理 handler 的路径解析', () => {
     const afterFirst = upstreamHits();
     await handler({ method: 'GET', url: '/api/y4/students', headers: { authorization: 'Bearer t' }, query: {} }, makeRes());
     expect(upstreamHits()).toBeGreaterThan(afterFirst);
+  });
+
+  test.each(['students', 'students/48/reports'])('始终获取最新列表：%s', async (path) => {
+    process.env.Y4_CACHE_TTL_MS = '5000';
+    const calls = mockUpstream();
+    const req = { method: 'GET', url: `/api/y4?path=${encodeURIComponent(path)}`, headers: { authorization: 'Bearer t' } };
+    await handler(req, makeRes());
+    const res = makeRes();
+    await handler(req, res);
+    expect(calls.filter((url) => url.endsWith(`/api/v1/${path}`))).toHaveLength(2);
+    expect(res.headers['Cache-Control']).toBe('private, no-store');
   });
 
   test('e4-protocol 永不缓存（即使开了 Y4_CACHE_TTL_MS）', async () => {

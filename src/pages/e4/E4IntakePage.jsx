@@ -53,6 +53,7 @@ export default function E4IntakePage() {
   const [reports, setReports] = useState([]);
   const [selectedReport, setSelectedReport] = useState(null);
   const [loadingReports, setLoadingReports] = useState(false);
+  const [reportRequest, setReportRequest] = useState(0);
   const [reportsError, setReportsError] = useState(null); // { message, status } | null：加载失败与「确实没有报告」必须区分
 
   // 档案信息（可改）
@@ -75,15 +76,29 @@ export default function E4IntakePage() {
       setLoadingCandidates(false);
       return undefined;
     }
+    const controller = new AbortController();
+    const { signal } = controller;
+    setCandidates([]);
     setLoadingCandidates(true);
     setCandidateError('');
-    const t = setTimeout(() => {
-      listStudents(q)
-        .then((all) => setCandidates(all.slice(0, 8)))
-        .catch((err) => setCandidateError(err instanceof Y4ApiError ? err.message : 'Y4 学生列表加载失败'))
-        .finally(() => setLoadingCandidates(false));
+    const timer = setTimeout(() => {
+      listStudents(q, { signal })
+        .then((all) => {
+          if (!signal.aborted) setCandidates(all.slice(0, 8));
+        })
+        .catch((err) => {
+          if (!signal.aborted) {
+            setCandidateError(err instanceof Y4ApiError ? err.message : 'Y4 学生列表加载失败');
+          }
+        })
+        .finally(() => {
+          if (!signal.aborted) setLoadingCandidates(false);
+        });
     }, 300);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [name, step]);
 
   const exactMatch = useMemo(() => {
@@ -121,31 +136,36 @@ export default function E4IntakePage() {
       return;
     }
     setStep(2);
-    loadReports(chosen.id);
   }
 
-  // 拉取某位 Y4 学生的报告列表。
-  // 注意：必须把「请求失败」与「确实没有报告」分开——
-  // 失败时若只显示「暂无报告」，会让人误以为学生没有报告（上游偶发抖动时尤其误导）。
-  function loadReports(y4StudentId) {
-    if (!y4StudentId) return;
+  // 进入确认档案步骤后读取所选学生的报告，返回上一步时取消请求。
+  const y4StudentId = chosen?.id;
+  useEffect(() => {
+    if (step !== 2 || !y4StudentId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoadingReports(true);
     setReportsError(null);
     setReports([]);
     setSelectedReport(null);
-    listReports(y4StudentId)
+    listReports(y4StudentId, { signal })
       .then((rs) => {
+        if (signal.aborted) return;
         setReports(rs);
         setSelectedReport(rs[0]?.id ?? null); // 接口按创建时间倒序，最新在前
       })
       .catch((err) => {
+        if (signal.aborted) return;
         const message = err instanceof Y4ApiError ? err.message : 'Y4 报告列表加载失败';
         // 记下状态码：报障时能区分「上游 404（关联失效）」与「502/超时（上游抖动）」
         setReportsError({ message, status: err instanceof Y4ApiError ? err.status : 0 });
         toast(message, { kind: 'error' });
       })
-      .finally(() => setLoadingReports(false));
-  }
+      .finally(() => {
+        if (!signal.aborted) setLoadingReports(false);
+      });
+    return () => controller.abort();
+  }, [step, y4StudentId, reportRequest]);
 
   // Step 2：建档案 → 自动拉协议 → 建报告
   function studentPayload(displayName, y4 = {}) {
@@ -173,9 +193,10 @@ export default function E4IntakePage() {
       return;
     }
     setCreating(true);
+    let student;
     try {
       const report = chosen ? reports.find((r) => r.id === selectedReport) : null;
-      const student = await createE4Student(
+      student = await createE4Student(
         studentPayload(
           displayName,
           chosen
@@ -214,6 +235,10 @@ export default function E4IntakePage() {
       nav(`/e4/reports/${created.id}/build`, { replace: true });
     } catch (err) {
       if (err.name === 'AbortError') return;
+      if (!student) {
+        toast(err.message || '建档失败', { kind: 'error' });
+        return;
+      }
       setFetchError(err instanceof Y4ApiError ? err.message : `生成失败：${err.message || '未知错误'}`);
       setStep(3);
       setFetching(false);
@@ -255,7 +280,7 @@ export default function E4IntakePage() {
 
       <div className="e4-fetch-card e4-intake-card">
         <h1 className="e4-page-title">新建 E4 学生档案</h1>
-        <p className="e4-page-subtitle">只需名字；性别、年级、学校与测评数据会从 Y4 自动带出，且随时可修改。</p>
+        <p className="e4-page-subtitle">输入姓名查找 Y4 学生，可带入年级、学校和测评数据。</p>
         <StepBar step={step} />
 
         {/* ---- Step 1：名字 + Y4 候选 ---- */}
@@ -406,14 +431,14 @@ export default function E4IntakePage() {
                           ? `（HTTP ${reportsError.status}，查询对象 Y4 学生 #${chosen?.id ?? '—'}）`
                           : ''}
                       </span>
-                      <button type="button" className="e4-btn-mini" onClick={() => loadReports(chosen?.id)}>
+                      <button type="button" className="e4-btn-mini" onClick={() => setReportRequest((count) => count + 1)}>
                         重新加载
                       </button>
                     </div>
                   )}
                   {!loadingReports && !reportsError && reports.length === 0 && (
                     <div className="e4-list-hint">
-                      该 Y4 学生名下暂无报告。可返回上一步点「以上都不是，仅用名字建档」，之后再关联。
+                      该 Y4 学生名下暂无报告。可先建档并保留学生关联，待报告生成后再选择。
                     </div>
                   )}
                   {!loadingReports && !reportsError && reports.map((r) => (
@@ -444,7 +469,7 @@ export default function E4IntakePage() {
                   先建档，稍后选报告
                 </button>
               )}
-              <button type="button" className="e4-btn-primary" onClick={confirmAndGenerate} disabled={creating}>
+              <button type="button" className="e4-btn-primary" onClick={confirmAndGenerate} disabled={creating || (chosen && (loadingReports || !selectedReport))}>
                 {creating
                   ? '建档中…'
                   : chosen

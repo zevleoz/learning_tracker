@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import E4Modal from './E4Modal.jsx';
-import { listStudents, listReports, Y4ApiError } from '../../lib/y4api.js';
+import { filterY4Students, listStudents, listReports, Y4ApiError } from '../../lib/y4api.js';
 import { updateE4Student } from '../../lib/e4Store.js';
 import { toast } from '../../lib/toast.js';
 
@@ -22,48 +22,60 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
   useEffect(() => {
     if (!open) return;
     setQuery('');
-    setChosen(null);
     setReports([]);
     setSelectedReport(null);
     setError('');
-    if (initialY4Student?.id) {
-      setStep(2);
-      openReports(initialY4Student);
-    } else {
-      setStep(1);
-    }
+    setChosen(initialY4Student);
+    setStep(initialY4Student?.id ? 2 : 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在打开时重置，避免列表刷新打断当前选择
   }, [open]);
 
   // 打开时加载完整列表（约几十人，客户端过滤）
   useEffect(() => {
     if (!open || step !== 1) return;
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setStudents([]);
     setLoadingList(true);
     setError('');
-    listStudents()
+    listStudents('', { signal })
       .then((all) => {
-        if (!cancelled) setStudents(all);
+        if (!signal.aborted) setStudents(all);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Y4ApiError ? err.message : 'Y4 学生列表加载失败');
+        if (!signal.aborted) setError(err instanceof Y4ApiError ? err.message : 'Y4 学生列表加载失败');
       })
-      .finally(() => !cancelled && setLoadingList(false));
-    return () => {
-      cancelled = true;
-    };
+      .finally(() => !signal.aborted && setLoadingList(false));
+    return () => controller.abort();
   }, [open, step]);
+
+  const y4StudentId = chosen?.id;
+  useEffect(() => {
+    if (!open || step !== 2 || !y4StudentId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setReports([]);
+    setSelectedReport(null);
+    setLoadingReports(true);
+    setError('');
+    listReports(y4StudentId, { signal })
+      .then((result) => {
+        if (!signal.aborted) setReports(result);
+      })
+      .catch((err) => {
+        if (!signal.aborted) {
+          setError(err instanceof Y4ApiError ? err.message : 'Y4 报告列表加载失败');
+        }
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoadingReports(false);
+      });
+    return () => controller.abort();
+  }, [open, step, y4StudentId]);
 
   function openReports(y4Student) {
     setChosen(y4Student);
-    setSelectedReport(null);
     setStep(2);
-    setLoadingReports(true);
-    setError('');
-    listReports(y4Student.id)
-      .then(setReports)
-      .catch((err) => setError(err instanceof Y4ApiError ? err.message : 'Y4 报告列表加载失败'))
-      .finally(() => setLoadingReports(false));
   }
 
   function backToStep1() {
@@ -72,9 +84,12 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
     setSelectedReport(null);
   }
 
+  const canLinkStudentOnly = chosen && !student.y4_student_id && !student.y4_report_id
+    && !loadingReports && !error && reports.length === 0;
+
   async function confirmLink() {
     const report = reports.find((r) => r.id === selectedReport);
-    if (!chosen || !report) return;
+    if (!chosen || (!report && !canLinkStudentOnly)) return;
     setSaving(true);
     try {
       // 仅补全空白档案字段，导师手填过的值永不覆盖
@@ -84,12 +99,12 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
       if (!student.school && chosen.school) blankFill.school = chosen.school;
       await updateE4Student(student.id, {
         y4_student_id: chosen.id,
-        y4_report_id: report.id,
+        y4_report_id: report?.id ?? null,
         y4_student_name: chosen.name,
-        y4_report_date: report.report_date || null,
+        y4_report_date: report?.report_date || null,
         ...blankFill,
       });
-      toast('Y4 报告已关联', { kind: 'success' });
+      toast(report ? 'Y4 报告已关联' : 'Y4 学生已关联', { kind: 'success' });
       onSaved?.();
       onClose();
     } catch (err) {
@@ -99,9 +114,7 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
     }
   }
 
-  const filtered = query.trim()
-    ? students.filter((s) => String(s.name || '').toLowerCase().includes(query.trim().toLowerCase()))
-    : students;
+  const filtered = filterY4Students(students, query);
 
   const stepBar = (
     <div className="e4-modal-steps">
@@ -119,7 +132,7 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
     <E4Modal
       open={open}
       onClose={onClose}
-      title="关联 Y4 报告"
+      title="关联 Y4 测评"
       subtitle={stepBar}
       footer={
         step === 2 ? (
@@ -130,10 +143,10 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
             <button
               type="button"
               className="e4-btn-primary"
-              disabled={!selectedReport || saving || loadingReports}
+              disabled={(!selectedReport && !canLinkStudentOnly) || saving || loadingReports}
               onClick={confirmLink}
             >
-              {saving ? '关联中…' : '确认关联'}
+              {saving ? '关联中…' : canLinkStudentOnly ? '先关联学生' : '确认关联'}
             </button>
           </>
         ) : null
@@ -160,7 +173,7 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
                 </div>
               </div>
             ))}
-            {!loadingList && filtered.length === 0 && <div className="e4-list-hint">没有匹配的 Y4 学生</div>}
+            {!loadingList && !error && filtered.length === 0 && <div className="e4-list-hint">没有匹配的 Y4 学生</div>}
             {!loadingList && filtered.map((s) => (
               <button type="button" key={s.id} className="e4-y4-item" onClick={() => openReports(s)}>
                 <div className="e4-y4-item-main">
@@ -189,8 +202,8 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
               </div>
             </div>
           ))}
-          {!loadingReports && reports.length === 0 && (
-            <div className="e4-list-hint">该 Y4 学生名下暂无报告，无法生成首次报告。</div>
+          {!loadingReports && !error && reports.length === 0 && (
+            <div className="e4-list-hint">该 Y4 学生名下暂无报告。报告生成后可在这里选择。</div>
           )}
           {!loadingReports && reports.map((r) => (
             <button
@@ -208,7 +221,9 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
               <span className="e4-y4-side">{r.report_date ? `测评日期 ${r.report_date}` : ''}</span>
             </button>
           ))}
-          <p className="e4-form-footnote">选中一份报告后点击右下角「确认关联」。关联后可在学生页面重新选择。</p>
+          {!loadingReports && reports.length > 0 && (
+            <p className="e4-form-footnote">请选择用于生成 E4 首次报告的 Y4 报告。</p>
+          )}
         </div>
       )}
     </E4Modal>

@@ -169,7 +169,7 @@ async function requireMentorForDev(req, res) {
 // 与线上共用 api-lib/y4-forward.mjs 的转发实现；线上路由固定为单段
 // /api/y4，子路径经 ?path= 传入（见 api-lib/y4-path.js）。
 //
-// 只读列表的极短缓存：模块级一份，与线上 serverless 实例级缓存的语义一致。
+// Y4 报告 Markdown 的可选短缓存：模块级一份，与线上 serverless 实例级缓存的语义一致。
 const y4DevCache = createTtlCache();
 
 function y4DevProxy(env) {
@@ -178,6 +178,7 @@ function y4DevProxy(env) {
     configureServer(server) {
       injectServerEnv(env);
       server.middlewares.use('/api/y4', async (req, res) => {
+        res.setHeader('Cache-Control', 'private, no-store');
         if (!(await requireMentorForDev(req, res))) return;
 
         const apiKey = env.Y4_API_KEY;
@@ -197,16 +198,15 @@ function y4DevProxy(env) {
         const subpath = check.subpath;
         const search = target.search;
         const isProtocol = subpath.endsWith('/e4-protocol');
-        // 与线上一致：只读列表的短缓存（默认关闭，Y4_CACHE_TTL_MS=0）
+        // 与线上一致：仅 Markdown 可使用短缓存，学生与报告列表每次查询上游
         y4DevCache.ttlMs = Number(env.Y4_CACHE_TTL_MS) || 0;
         const cacheKey = `${subpath}${search}`;
-        const cacheable = !isProtocol && y4DevCache.ttlMs > 0;
+        const cacheable = subpath.endsWith('/y4-md') && y4DevCache.ttlMs > 0;
         if (cacheable) {
           const hit = y4DevCache.get(cacheKey);
           if (hit) {
             res.statusCode = hit.status;
             res.setHeader('Content-Type', hit.contentType);
-            res.setHeader('Cache-Control', `private, max-age=${Math.floor(y4DevCache.ttlMs / 1000)}`);
             res.setHeader('X-Y4-Cache', 'HIT');
             res.end(hit.body);
             return;
@@ -226,7 +226,7 @@ function y4DevProxy(env) {
           timeoutMs: isProtocol ? 50000 : [6000, 12000],
           authHeader: env.Y4_AUTH_HEADER || 'authorization',
         })
-          .then(({ status, contentType, cacheControl, body }) => {
+          .then(({ status, contentType, body }) => {
             // 与线上一致：上游 4xx/5xx 打结构化日志
             if (status >= 400) {
               console.warn('[y4-proxy] upstream', {
@@ -241,7 +241,6 @@ function y4DevProxy(env) {
             }
             res.statusCode = status;
             res.setHeader('Content-Type', contentType);
-            if (cacheControl) res.setHeader('Cache-Control', cacheControl);
             if (cacheable) res.setHeader('X-Y4-Cache', 'MISS');
             res.end(body);
           })

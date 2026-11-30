@@ -9,7 +9,7 @@ import { Y4_API_BASE, forwardViaFetch, jsonError, createTtlCache } from '../../a
 import { requireMentor, sendDenied } from '../../api-lib/require-mentor.js';
 import { validateY4Subpath, resolveY4Subpath, resolveY4Search } from '../../api-lib/y4-path.js';
 
-// 只读列表的极短缓存：每个 serverless 实例各持一份，默认关闭（Y4_CACHE_TTL_MS=0）
+// Y4 报告 Markdown 的可选短缓存：每个 serverless 实例各持一份，默认关闭（Y4_CACHE_TTL_MS=0）
 const cache = createTtlCache();
 
 export const config = {
@@ -18,6 +18,7 @@ export const config = {
 };
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
   if (req.method !== 'GET') {
     res.status(405).json({ ok: false, error: '仅支持 GET 请求' });
     return;
@@ -50,17 +51,16 @@ export default async function handler(req, res) {
   // 其余只读列表/文档：阶梯超时 + 失败重试一次（防上游连接挂起）
   const isProtocol = subpath.endsWith('/e4-protocol');
 
-  // 只读列表的短缓存（默认 Y4_CACHE_TTL_MS=0 关闭；e4-protocol 永不缓存）
+  // 仅 Markdown 可使用短缓存，学生与报告列表每次查询上游
   cache.ttlMs = Number(process.env.Y4_CACHE_TTL_MS) || 0;
   const cacheKey = `${subpath}${search}`;
-  const cacheable = !isProtocol && cache.ttlMs > 0;
+  const cacheable = subpath.endsWith('/y4-md') && cache.ttlMs > 0;
 
   if (cacheable) {
     const hit = cache.get(cacheKey);
     if (hit) {
       res.status(hit.status);
       res.setHeader('Content-Type', hit.contentType);
-      res.setHeader('Cache-Control', `private, max-age=${Math.floor(cache.ttlMs / 1000)}`);
       res.setHeader('X-Y4-Cache', 'HIT');
       res.send(hit.body);
       return;
@@ -97,7 +97,7 @@ export default async function handler(req, res) {
     }
     res.status(result.status);
     res.setHeader('Content-Type', result.contentType);
-    if (result.cacheControl) res.setHeader('Cache-Control', result.cacheControl);
+
     if (cacheable) res.setHeader('X-Y4-Cache', 'MISS');
     res.send(result.body);
   } catch (err) {

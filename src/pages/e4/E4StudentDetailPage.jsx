@@ -305,7 +305,7 @@ export default function E4StudentDetailPage() {
             <h2>Y4 测评关联</h2>
             <button type="button" className="e4-btn-mini" onClick={() => setLinkOpen(true)}>
               <IconLink />
-              {student.y4_report_id ? '更换关联' : '关联 Y4 报告'}
+              {student.y4_report_id ? '更换关联' : student.y4_student_id ? '选择 Y4 报告' : '关联 Y4 学生'}
             </button>
           </div>
           {student.y4_report_id ? (
@@ -318,8 +318,15 @@ export default function E4StudentDetailPage() {
                 {y4Busy ? '加载中…' : '查看 Y4 原始报告'}
               </button>
             </>
+          ) : student.y4_student_id ? (
+            <>
+              <dl className="e4-def-list">
+                <div><dt>Y4 学生</dt><dd>{student.y4_student_name || `#${student.y4_student_id}`}</dd></div>
+              </dl>
+              <p className="e4-card-hint">报告生成后，可选择一份 Y4 报告用于 E4 首次报告。</p>
+            </>
           ) : (
-            <p className="e4-card-hint">尚未关联 Y4 报告。首次报告需要基于一份 Y4 报告生成的 E4 协议。</p>
+            <p className="e4-card-hint">尚未关联 Y4 学生。</p>
           )}
         </section>
 

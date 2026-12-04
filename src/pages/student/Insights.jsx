@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toLocalDateStr } from '../../lib/date.js';
 import {
@@ -10,7 +11,7 @@ import { useStudentData, openLogSheet, fmtHM, fmtDuration } from '../../lib/useS
 import '../../styles/student-home.css';
 
 const HEAT_WEEKS_MAX = 26;   // 热力图最长 26 周（约一个学期）
-const CALENDAR_WEEKS = 6;    // 记录不满 6 周时用日历，避免一大片空格子
+const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const VERDICT_CLASS = { 一致: 'ok', 偏乐观: 'warn', 偏保守: 'flat' };
 
 function addDays(str, n) {
@@ -39,64 +40,93 @@ function hasScore(e) {
   return e.score !== null && e.score !== undefined && e.score !== '' && Number.isFinite(Number(e.score));
 }
 
-function weeksBetween(mondayA, mondayB) {
-  const [y1, m1, d1] = mondayA.split('-').map(Number);
-  const [y2, m2, d2] = mondayB.split('-').map(Number);
-  return Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / (7 * 86400000));
-}
-
-/**
- * 学习日历 / 热力图，随学生的记录时长「长大」：
- *   - 没有记录：mode 'empty'
- *   - 第一条记录所在周到本周不满 CALENDAR_WEEKS 周：mode 'calendar'（按周成行、带日期）
- *   - 否则：mode 'heat'，从第一条记录所在周开始，最长 HEAT_WEEKS_MAX 周
- * 第一条记录之前的日子标为 before（不着色、不算空白），未来的日子标为 future。
- * level 0–4 按区间内最大值分档；休息日单独标出。
- */
 function buildActivity(sessions, todayStr, restDates) {
-  const dates = sessions
-    .filter((s) => !s.deleted_at)
-    .map((s) => s.session_date || s.date)
-    .filter(Boolean)
-    .sort();
-  if (!dates.length) return { mode: 'empty', weeks: 0, days: [] };
-  const first = dates[0];
-  const thisWeek = weekRange(todayStr);
-  const totalWeeks = Math.max(1, weeksBetween(weekRange(first).start, thisWeek.start) + 1);
-  const mode = totalWeeks <= CALENDAR_WEEKS ? 'calendar' : 'heat';
-  const weeks = Math.min(totalWeeks, HEAT_WEEKS_MAX);
-  const start = addDays(thisWeek.start, -(weeks - 1) * 7);
-  const days = dailyMinutes(sessions, start, thisWeek.end);
-  const max = Math.max(0, ...days.map((d) => d.minutes));
+  const first = sessions
+    .filter((session) => !session.deleted_at)
+    .map((session) => (session.date || session.session_date)?.slice(0, 10))
+    .filter((date) => date && date <= todayStr)
+    .sort()[0];
+  if (!first) return [];
+
+  const cutoff = addDays(weekRange(todayStr).start, -(HEAT_WEEKS_MAX - 1) * 7);
+  const days = dailyMinutes(sessions, first > cutoff ? first : cutoff, todayStr);
+  const max = Math.max(1, ...days.map(({ minutes }) => minutes));
   const rest = new Set(restDates);
-  return {
-    mode,
-    weeks,
-    days: days.map((d) => {
-      let level = 0;
-      if (d.minutes > 0 && max > 0) level = Math.min(4, Math.max(1, Math.ceil((d.minutes / max) * 4)));
-      return {
-        ...d,
-        level,
-        before: d.date < first,
-        future: d.date > todayStr,
-        today: d.date === todayStr,
-        rest: d.minutes === 0 && rest.has(d.date),
-      };
-    }),
-  };
+  return days.map((day) => ({
+    ...day,
+    level: day.minutes > 0 ? Math.ceil((day.minutes / max) * 4) : 0,
+    rest: day.minutes === 0 && rest.has(day.date),
+  }));
 }
 
-function cellClass(d) {
-  return [
-    d.before ? 'before' : '',
-    d.future ? 'future' : '',
-    d.today ? 'today' : '',
-    d.rest ? 'rest' : d.level ? `l${d.level}` : '',
-  ].filter(Boolean).join(' ');
+function activityValue(day) {
+  if (day.minutes > 0) return fmtDuration(day.minutes);
+  return day.rest ? '休息日' : '无记录';
 }
-function cellTitle(d) {
-  return `${dayLabel(d.date)} ${d.rest ? '休息' : d.minutes > 0 ? `${d.minutes} 分钟` : '无记录'}`;
+
+function ActivityCalendar({ days, today }) {
+  const [pickedDate, setPickedDate] = useState(null);
+  const selected = days.find((day) => day.date === pickedDate) ?? days[days.length - 1];
+  const month = selected.date.slice(0, 7);
+  const firstDate = days[0].date;
+  const [year, monthNumber] = month.split('-').map(Number);
+  const monthStart = `${month}-01`;
+  const nextMonth = toLocalDateStr(new Date(year, monthNumber, 1));
+  const previousDay = addDays(monthStart, -1);
+  const hasPrevious = previousDay >= firstDate;
+  const hasNext = nextMonth <= today;
+  const monthDates = Array.from({ length: daysBetweenStr(monthStart, nextMonth) }, (_, index) => addDays(monthStart, index));
+  const byDate = new Map(days.map((day) => [day.date, day]));
+
+  return (
+    <div className="sh-activity">
+      <div className="sh-activity-nav">
+        <h3>{year}年{monthNumber}月</h3>
+        <div className="sh-activity-controls">
+          <button type="button" aria-label="上个月" aria-disabled={!hasPrevious}
+            onClick={() => hasPrevious && setPickedDate(previousDay)}>
+            <ChevronLeft size={20} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="下个月" aria-disabled={!hasNext}
+            onClick={() => hasNext && setPickedDate(nextMonth.slice(0, 7) === today.slice(0, 7) ? today : nextMonth)}>
+            <ChevronRight size={20} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="sh-activity-days" role="group" aria-label={`${year}年${monthNumber}月学习记录`}>
+        {WEEKDAYS.map((weekday) => <span className="sh-activity-weekday" key={weekday}>周{weekday}</span>)}
+        {monthDates.map((date, index) => {
+          const day = byDate.get(date);
+          const position = index === 0 ? { gridColumnStart: mondayIndex(date) + 1 } : undefined;
+          const number = index + 1;
+          if (!day) return <span key={date} className="sh-activity-unavailable" style={position} aria-hidden="true">{number}</span>;
+          const dateName = date === today ? `今天，${dayLabel(date)}` : dayLabel(date);
+          return (
+            <button key={date} type="button" className="sh-activity-day" style={position}
+              aria-label={`${dateName}，${activityValue(day)}`} aria-current={date === today ? 'date' : undefined}
+              aria-pressed={date === selected.date} onClick={() => setPickedDate(date)}>
+              <time dateTime={date}>{number}</time>
+              {day.level > 0 && <span className={`sh-activity-dot l${day.level}`} aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="sh-activity-summary">
+        <div className="sh-activity-detail" role="status">
+          <time dateTime={selected.date}>{selected.date === today ? '今天 · ' : ''}{dayLabel(selected.date)} · 周{WEEKDAYS[mondayIndex(selected.date)]}</time>
+          <strong>{activityValue(selected)}</strong>
+        </div>
+        <div className="sh-activity-legend" aria-label="圆点越深，学习时长越长">
+          <span>学习时长</span>
+          <span aria-hidden="true">少</span>
+          {[1, 2, 3, 4].map((level) => <span key={level} className={`sh-activity-dot l${level}`} aria-hidden="true" />)}
+          <span aria-hidden="true">多</span>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function Sparkline({ points }) {
@@ -166,7 +196,6 @@ export default function Insights({ today: todayProp } = {}) {
       subjects: subjectBreakdown(sessions, week),
       calib: calibration(sessions, { weeks: 4, today: todayStr }),
       courseExams,
-      hasAny: sessions.length > 0,
     };
   }, [sessions, exams, examCourses, todayStr]);
 
@@ -177,7 +206,6 @@ export default function Insights({ today: todayProp } = {}) {
   const historyPending = !historyReady;
   const streakUnsure = historyPending && windowStart != null && streak.current > 0
     && streak.current >= daysBetweenStr(windowStart, todayStr) - 1;
-  const activeDays = activity.days.filter((d) => !d.future && d.minutes > 0).length;
   const maxSubject = Math.max(1, ...subjects.map((s) => s.total));
 
   return (
@@ -214,43 +242,11 @@ export default function Insights({ today: todayProp } = {}) {
       </div>
 
       <section className="sh-card" aria-label="学习日历" aria-busy={historyPending || undefined}>
+        <h2 className="sh-h2">学习日历</h2>
         {historyPending && <div className="sh-skel" />}
-        {!historyPending && activity.mode === 'empty' && (
-          <>
-            <h2 className="sh-h2">学习日历</h2>
-            <p className="sh-empty">记下第一条后，这里会出现你的学习日历。</p>
-          </>
-        )}
-        {!historyPending && activity.mode === 'calendar' && (
-          <>
-            <h2 className="sh-h2">学习日历 <small>从你的第一条记录开始，已记录 {activeDays} 天</small></h2>
-            <div className="sh-cal" role="img" aria-label={`从第一条记录起有 ${activeDays} 天记录`}>
-              {['一', '二', '三', '四', '五', '六', '日'].map((w) => <b key={w}>{w}</b>)}
-              {activity.days.map((d) => (
-                <i key={d.date} className={cellClass(d)} title={cellTitle(d)}>
-                  <span>{Number(d.date.slice(8))}</span>
-                  {!d.before && !d.future && d.minutes > 0 && <small>{d.minutes}′</small>}
-                </i>
-              ))}
-            </div>
-          </>
-        )}
-        {!historyPending && activity.mode === 'heat' && (
-          <>
-            <h2 className="sh-h2">{activity.weeks} 周 <small>每格一天，颜色越深记录越多</small></h2>
-            <div className="sh-heat-scroll">
-              <div className="sh-heat" role="img" aria-label={`近 ${activity.weeks} 周有 ${activeDays} 天记录`}>
-                {activity.days.map((d) => (
-                  <i key={d.date} className={cellClass(d)} title={cellTitle(d)} />
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-        {!historyPending && activity.mode !== 'empty' && <div className="sh-heat-leg">
-          少<i /><i className="l1" /><i className="l2" /><i className="l3" /><i className="l4" />多
-          <i className="rest" />休息日
-        </div>}
+        {!historyPending && (activity.length
+          ? <ActivityCalendar days={activity} today={todayStr} />
+          : <p className="sh-empty">记下第一条后，这里会出现你的学习日历。</p>)}
       </section>
 
       <div className="sh-grid two">

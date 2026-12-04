@@ -120,39 +120,80 @@
   .sh-stat + .sh-stat { border-left: 1px solid var(--sh-line); }
 }
 
-/* ── 洞察：26 周热力图 ── */
-.sh-heat-scroll { overflow-x: auto; padding-bottom: 2px; }
-/* 每列一周、每行一天：列宽均分卡片宽度，铺满整张卡（周数少时格子变宽，不再缩在左边） */
-.sh-heat { display: grid; grid-template-rows: repeat(7, 18px); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
-@media (max-width: 599px) { .sh-heat { grid-template-rows: repeat(7, 14px); gap: 2px; } }
-.sh-heat i { border-radius: 4px; background: var(--sh-sunken); }
-.sh-heat i.l1 { background: color-mix(in srgb, var(--sh-crest) 22%, var(--sh-sunken)); }
-.sh-heat i.l2 { background: color-mix(in srgb, var(--sh-crest) 45%, var(--sh-sunken)); }
-.sh-heat i.l3 { background: color-mix(in srgb, var(--sh-crest) 72%, var(--sh-sunken)); }
-.sh-heat i.l4 { background: var(--sh-crest); }
-.sh-heat i.rest { background: var(--sh-brass-soft); box-shadow: inset 0 0 0 1.2px var(--sh-brass-fill); }
-.sh-heat i.future { visibility: hidden; }
-.sh-heat i.before { background: transparent; }
-.sh-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.sh-cal b { font-size: 11px; font-weight: 500; color: var(--sh-ink-3); text-align: center; padding-bottom: 2px; }
-.sh-cal i { height: 44px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-style: normal; font-size: 12px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--sh-ink-2); background: var(--sh-sunken); }
-.sh-cal i small { font-size: 10.5px; opacity: .85; }
-@media (max-width: 599px) { .sh-cal i small { display: none; } }
-.sh-cal i.l1 { background: color-mix(in srgb, var(--sh-crest) 22%, var(--sh-sunken)); }
-.sh-cal i.l2 { background: color-mix(in srgb, var(--sh-crest) 45%, var(--sh-sunken)); }
-.sh-cal i.l3 { background: color-mix(in srgb, var(--sh-crest) 72%, var(--sh-sunken)); color: #fff; }
-.sh-cal i.l4 { background: var(--sh-crest); color: #fff; }
-.sh-cal i.rest { background: var(--sh-brass-soft); box-shadow: inset 0 0 0 1.2px var(--sh-brass-fill); color: var(--sh-brass); }
-.sh-cal i.today { box-shadow: inset 0 0 0 2px var(--sh-ink); }
-.sh-cal i.future { background: transparent; color: var(--sh-ink-3); opacity: .55; }
-.sh-cal i.before { background: transparent; color: transparent; }
-.sh-heat-leg { display: flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 12px; color: var(--sh-ink-3); flex-wrap: wrap; }
-.sh-heat-leg i { width: 11px; height: 11px; border-radius: 3px; background: var(--sh-sunken); display: inline-block; }
-.sh-heat-leg i.l1 { background: color-mix(in srgb, var(--sh-crest) 22%, var(--sh-sunken)); }
-.sh-heat-leg i.l2 { background: color-mix(in srgb, var(--sh-crest) 45%, var(--sh-sunken)); }
-.sh-heat-leg i.l3 { background: color-mix(in srgb, var(--sh-crest) 72%, var(--sh-sunken)); }
-.sh-heat-leg i.l4 { background: var(--sh-crest); }
-.sh-heat-leg i.rest { background: var(--sh-brass-soft); box-shadow: inset 0 0 0 1.2px var(--sh-brass-fill); margin-left: 6px; }
+/* ── 洞察：学习日历 ── */
+.sh-activity { display: grid; grid-template-areas: "nav" "summary" "days"; gap: 8px; }
+.sh-activity-nav { grid-area: nav; display: flex; align-items: center; justify-content: space-between; }
+.sh-activity-nav h3 { margin: 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sh-activity-controls { display: flex; gap: 2px; }
+.sh-activity-controls button, .sh-activity-days .sh-activity-day {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sh-activity-controls button { display: grid; place-items: center; width: 44px; height: 44px; }
+.sh-activity-controls button[aria-disabled="true"] { opacity: .38; cursor: default; }
+.sh-activity button:focus-visible { outline: 2px solid var(--sh-crest-text); outline-offset: -2px; }
+.sh-activity-days {
+  grid-area: days;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sh-activity-weekday { padding: 6px 0; font-size: 12px; color: var(--sh-ink-3); }
+.sh-activity-days .sh-activity-day, .sh-activity-unavailable {
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0 5px;
+  font-size: 14px;
+}
+.sh-activity-unavailable { color: var(--sh-ink-3); opacity: .55; }
+@media (hover: hover) {
+  .sh-activity-controls button:not([aria-disabled="true"]):hover,
+  .sh-activity-days .sh-activity-day:hover { background: var(--sh-sunken); }
+}
+.sh-activity-days .sh-activity-day[aria-current="date"] { color: var(--sh-crest-text); font-weight: 700; }
+.sh-activity-days .sh-activity-day[aria-pressed="true"] {
+  background: var(--sh-sunken);
+  box-shadow: inset 0 0 0 1px var(--sh-ink-3);
+}
+.sh-activity-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sh-crest-text); }
+.sh-activity-day .sh-activity-dot { position: absolute; bottom: 6px; }
+.sh-activity-dot.l1 { background: color-mix(in srgb, var(--sh-crest-text) 45%, var(--sh-surface)); }
+.sh-activity-dot.l2 { background: color-mix(in srgb, var(--sh-crest-text) 65%, var(--sh-surface)); }
+.sh-activity-dot.l3 { background: color-mix(in srgb, var(--sh-crest-text) 83%, var(--sh-surface)); }
+.sh-activity-summary { grid-area: summary; min-width: 0; }
+.sh-activity-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--sh-sunken);
+}
+.sh-activity-detail time { font-size: 13px; color: var(--sh-ink-2); }
+.sh-activity-detail strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.sh-activity-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 8px; font-size: 12px; color: var(--sh-ink-3); }
+.sh-activity-legend > :first-child { margin-right: 3px; }
+@media (min-width: 800px) {
+  .sh-activity {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas: "nav summary" "days summary";
+    column-gap: 24px;
+  }
+  .sh-activity-summary { padding-left: 24px; border-left: 1px solid var(--sh-line); }
+  .sh-activity-detail { display: grid; justify-content: start; gap: 6px; padding: 16px; }
+  .sh-activity-detail strong { font-size: 22px; }
+}
 
 /* ── 洞察：科目分布 ── */
 .sh-subj { display: grid; grid-template-columns: minmax(64px, 34%) 1fr 76px; gap: 10px; align-items: center; padding: 6px 0; font-size: 13.5px; }

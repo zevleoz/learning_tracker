@@ -110,46 +110,63 @@ describe('洞察', () => {
     expect(stats.querySelectorAll('.sh-stat')).toHaveLength(4);
   });
 
-  it('记录不满 6 周：显示从第一条记录开始的学习日历，而不是 26 周空格', async () => {
+  it('本月日历默认显示今天，点日期查看时长或休息状态', async () => {
     renderInsights();
-    await screen.findByRole('region', { name: '统计' });
-    expect(document.querySelector('.sh-heat')).toBeNull();
-    const cells = document.querySelectorAll('.sh-cal i');
-    expect(cells).toHaveLength(3 * 7);                                   // 10/5 那周 → 本周
-    expect(document.querySelectorAll('.sh-cal i.before')).toHaveLength(5); // 10/5–10/9 早于第一条记录
-    const rest = document.querySelectorAll('.sh-cal i.rest');
-    // 第一条记录（10/10）之后、今天之前每个没有记录的日子都标为休息：10/13–10/17 与 10/19
-    expect(rest).toHaveLength(6);
-    expect(rest[5].getAttribute('title')).toBe('10月19日 休息');
-    expect(document.querySelector('.sh-cal i.today')).toHaveTextContent('24');
-    expect(document.querySelectorAll('.sh-cal i.future')).toHaveLength(1);  // 只有周日 10/25
+    const month = await screen.findByRole('group', { name: '2026年10月学习记录' });
+    const calendar = screen.getByRole('region', { name: '学习日历' });
+    const detail = within(calendar).getByRole('status');
+    const today = within(month).getByRole('button', { name: '今天，10月24日，1 小时 25 分' });
+    expect(today).toHaveAttribute('aria-current', 'date');
+    expect(today).toHaveAttribute('aria-pressed', 'true');
+    expect(detail).toHaveTextContent('今天 · 10月24日 · 周六');
+    expect(detail).toHaveTextContent('1 小时 25 分');
+
+    const rest = within(month).getByRole('button', { name: '10月19日，休息日' });
+    fireEvent.click(rest);
+    expect(rest).toHaveAttribute('aria-pressed', 'true');
+    expect(today).toHaveAttribute('aria-pressed', 'false');
+    expect(detail).toHaveTextContent('10月19日 · 周一');
+    expect(detail).toHaveTextContent('休息日');
+    expect(within(month).getAllByRole('button')).toHaveLength(15); // 10/10–10/24
+    expect(within(calendar).getByRole('button', { name: '上个月' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(calendar).getByRole('button', { name: '下个月' })).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('记录满 6 周：热力图从第一条记录所在周开始', async () => {
-    seed();
-    const rows = supabase.__getTableData ? supabase.__getTableData('learning_sessions') : null;
+  it('跨月浏览后回到本月默认选中今天', async () => {
     supabase.__setTableData('learning_sessions', [
-      ...(rows || []),
-      row({ session_date: '2026-08-10', duration_minutes: 50 }),        // 周一，距本周 10 周
-    ].filter(Boolean));
+      ...supabase.__getTableData('learning_sessions'),
+      row({ session_date: '2026-08-10', duration_minutes: 50 }),
+    ]);
     renderInsights();
-    await screen.findByRole('region', { name: '统计' });
-    expect(document.querySelector('.sh-cal')).toBeNull();
-    expect(document.querySelectorAll('.sh-heat i')).toHaveLength(11 * 7);
-    expect(screen.getByRole('heading', { name: /^11 周/ })).toBeInTheDocument();
+    await screen.findByRole('group', { name: '2026年10月学习记录' });
+    const previous = screen.getByRole('button', { name: '上个月' });
+    const next = screen.getByRole('button', { name: '下个月' });
+    fireEvent.click(previous);
+    expect(screen.getByRole('group', { name: '2026年9月学习记录' })).toBeInTheDocument();
+    fireEvent.click(previous);
+    const august = screen.getByRole('group', { name: '2026年8月学习记录' });
+    fireEvent.click(within(august).getByRole('button', { name: '8月10日，50 分钟' }));
+    expect(screen.getByRole('status')).toHaveTextContent('8月10日 · 周一');
+    expect(screen.getByRole('status')).toHaveTextContent('50 分钟');
+    expect(previous).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(next);
+    fireEvent.click(next);
+    expect(screen.getByRole('button', { name: /^今天，10月24日/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(next).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('记录很长：热力图最多 26 周', async () => {
-    seed();
-    const rows = supabase.__getTableData ? supabase.__getTableData('learning_sessions') : null;
+  it('保留最近 26 周的浏览范围', async () => {
     supabase.__setTableData('learning_sessions', [
-      ...(rows || []),
+      ...supabase.__getTableData('learning_sessions'),
       row({ session_date: '2026-01-05', duration_minutes: 50 }),
-    ].filter(Boolean));
+    ]);
     renderInsights();
-    await screen.findByRole('region', { name: '统计' });
-    expect(document.querySelectorAll('.sh-heat i')).toHaveLength(26 * 7);
-    expect(document.querySelectorAll('.sh-heat i.l4').length).toBeGreaterThan(0);
+    await screen.findByRole('group', { name: '2026年10月学习记录' });
+    const previous = screen.getByRole('button', { name: '上个月' });
+    for (let i = 0; i < 6; i += 1) fireEvent.click(previous);
+    const april = screen.getByRole('group', { name: '2026年4月学习记录' });
+    expect(within(april).getAllByRole('button')).toHaveLength(4); // 4/27–4/30
+    expect(previous).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('科目分布按本周分钟排序', async () => {
@@ -204,7 +221,7 @@ describe('洞察', () => {
     expect(screen.getByText(/本周还没有记录，记一次就会出现在这里/)).toBeInTheDocument();
     expect(screen.getByText(/补上练习的客观评价后/)).toBeInTheDocument();
     expect(screen.getByText(/还没有考试成绩/)).toBeInTheDocument();
-    expect(document.querySelector('.sh-heat i.rest')).toBeNull();
+    expect(screen.queryByRole('button', { name: '上个月' })).toBeNull();
     expect(screen.getByText('记下第一条后，这里会出现你的学习日历。')).toBeInTheDocument();
   });
 

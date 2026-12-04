@@ -151,10 +151,10 @@ describe('今天', () => {
     await screen.findByText('下午好，一舟');
   });
 
-  it('问候、日期、本周环、对比、连续天数', async () => {
+  it('显示问候但不显示日期，以及本周环、对比和连续天数', async () => {
     renderToday();
     expect(await screen.findByText('下午好，一舟')).toBeInTheDocument();
-    expect(screen.getByText('10月24日 周六')).toBeInTheDocument();
+    expect(screen.queryByText('10月24日 周六')).not.toBeInTheDocument();
     // 本周：40 + 45 + 10 + 60 + 20 + 30 = 205 分 → 3:25；其中学习 120、复习 40、练习 45
     expect(screen.getByRole('img', { name: '本周共 3:25' })).toBeInTheDocument();
     for (const t of ['2:00', '0:40', '0:45']) expect(screen.getByText(t)).toBeInTheDocument();
@@ -207,7 +207,7 @@ describe('今天', () => {
     supabase.__setTableData('teacher_student_connections', []);
     renderToday();
     expect(await screen.findByText(/今天还没有记录/)).toBeInTheDocument();
-    expect(screen.getByText(/没有待办/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '每日计划' })).toBeInTheDocument();
     expect(screen.getByText(/今天记一次，开始计连续天数/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '本周共 0:00' })).toBeInTheDocument();
   });
@@ -330,4 +330,25 @@ describe('今天', () => {
     expect(await screen.findByText('下午好，一舟')).toBeInTheDocument();
     spy.mockRestore();
   });
+});
+
+it('每日计划按日期保存，关闭后重新开启保留完成状态', async () => {
+  const { unmount } = renderToday();
+  const draft = await screen.findByRole('textbox', { name: '新计划' });
+  fireEvent.change(draft, { target: { value: '复习函数' } });
+  fireEvent.click(screen.getByRole('button', { name: '添加' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '完成：复习函数' }));
+  fireEvent.click(screen.getByRole('button', { name: '后一天' }));
+  expect(screen.queryByDisplayValue('复习函数')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '回到今天' }));
+  expect(screen.getByRole('checkbox', { name: '完成：复习函数' })).toBeChecked();
+  unmount();
+  localStorage.setItem('yb.plan.visible.u1', 'off');
+  const hidden = renderToday();
+  await screen.findByRole('region', { name: '待办' });
+  expect(screen.queryByRole('region', { name: '每日计划' })).toBeNull();
+  hidden.unmount();
+  localStorage.removeItem('yb.plan.visible.u1');
+  renderToday();
+  expect(await screen.findByRole('checkbox', { name: '完成：复习函数' })).toBeChecked();
 });

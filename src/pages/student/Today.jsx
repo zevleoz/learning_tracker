@@ -14,9 +14,10 @@ import { useCached } from '../../lib/useCached.js';
 import { patch } from '../../lib/studentCache.js';
 import { KEYS } from '../../lib/studentResources.js';
 import { toast } from '../../lib/toast.js';
+import DailyPlan from '../../components/student/DailyPlan.jsx';
+import { usePlanPreference } from '../../lib/dailyPlan.js';
 import '../../styles/student-home.css';
 
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const CIRC = 2 * Math.PI * 45;
 const CAT_CLASS = { 1: 'd-study', 2: 'd-review', 3: 'd-practice' };
 
@@ -87,6 +88,7 @@ export default function Today({ today: todayProp } = {}) {
   const {
     loading, error, reload, sessions, pendingInvites, today, profile, userId, historyReady, windowStart,
   } = useStudentData({ today: todayProp });
+  const [planEnabled] = usePlanPreference(userId);
   const todayStr = toLocalDateStr(today);
 
   // 提醒权限小卡片：第 3 条记录之后才出现，点「开启」才弹系统授权，「不用」永久收起
@@ -157,7 +159,6 @@ export default function Today({ today: todayProp } = {}) {
   return (
     <div className="sh-page">
       <header>
-        <p className="sh-eyebrow">{today.getMonth() + 1}月{today.getDate()}日 {WEEKDAYS[today.getDay()]}</p>
         <h1 className="sh-h1">{greeting(today)}{name ? `，${name}` : ''}</h1>
       </header>
 
@@ -206,7 +207,8 @@ export default function Today({ today: todayProp } = {}) {
           </div>
         </section>
 
-        <section className="sh-card" aria-label="待办">
+        {planEnabled && userId && <DailyPlan key={userId} userId={userId} today={todayStr} />}
+        {(!planEnabled || !userId || todoCount > 0) && <section className={planEnabled && userId ? "sh-card sh-wide" : "sh-card"} aria-label="待办">
           <h2 className="sh-h2">待办 {todoCount > 0 && <small className="sh-num">{todoCount}</small>}</h2>
           {todoCount === 0 ? (
             <p className="sh-empty">没有待办，客观评价都已补齐。</p>
@@ -234,7 +236,7 @@ export default function Today({ today: todayProp } = {}) {
               )}
             </div>
           )}
-        </section>
+        </section>}
 
         <section className="sh-card sh-wide" aria-label="今天">
           <h2 className="sh-h2">今天 {todayMinutes > 0 && <small className="sh-num">{todayMinutes}′</small>}</h2>

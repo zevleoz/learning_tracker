@@ -10,6 +10,7 @@ import {
 } from '../../lib/notifyPrefs.js';
 import { useAuth } from '../../lib/useAuth.js';
 import { useRecordUi, setRecordUi } from '../../lib/recordUiPref.js';
+import { usePlanPreference } from '../../lib/dailyPlan.js';
 import { useCoursesTab, setCoursesTab } from '../../lib/coursesTabPref.js';
 import { useMediaQuery } from '../../lib/useMediaQuery.js';
 import { toast } from '../../lib/toast.js';
@@ -59,6 +60,7 @@ export default function Me() {
   const coursesTab = useCoursesTab();
   const wideNav = useMediaQuery('(min-width: 600px)');   // 宽屏导航里「课程」始终显示，不需要这个开关
   const userId = user?.id;
+  const [planEnabled, setPlanEnabled] = usePlanPreference(userId);
   const meRes = useCached(userId, KEYS.me, () => fetchMe(user));
   const me = meRes.data || EMPTY_ME;
   const courseCount = me.courseCount;
@@ -140,6 +142,11 @@ export default function Me() {
               <span className="mep-li-r">{pushState === 'granted' ? '已开启' : '未开启'}</span>
               <ChevronRight size={16} aria-hidden="true" className="mep-chev" />
             </Link>
+          </li>
+          <li className="mep-li static">
+            <span className="mep-li-t"><b id="mep-plan">显示每日计划</b><span>在「今天」页按日期写计划。计划保存在这台设备上。</span></span>
+            <button type="button" role="switch" aria-checked={planEnabled} aria-labelledby="mep-plan"
+              className={'mep-switch' + (planEnabled ? ' on' : '')} onClick={() => setPlanEnabled(!planEnabled)} />
           </li>
           <li className="mep-li static">
             <span className="mep-li-t">

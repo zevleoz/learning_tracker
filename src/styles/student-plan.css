@@ -1,0 +1,243 @@
+.sh-card.daily-plan {
+  padding: 0;
+  min-width: 0;
+  align-self: start;
+  overflow: hidden;
+}
+
+.daily-plan .agenda-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--sh-line);
+}
+
+.daily-plan .calendar-leaf {
+  position: relative;
+  display: grid;
+  width: 45px;
+  flex: none;
+  text-align: center;
+  overflow: hidden;
+  border: 1px solid var(--sh-line);
+  border-radius: 8px;
+  background: var(--sh-surface);
+}
+
+.daily-plan .calendar-leaf span {
+  color: var(--sh-crest-text);
+  background: var(--yb-crest-soft);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 650;
+}
+
+.daily-plan .calendar-leaf strong {
+  line-height: 32px;
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -.045em;
+}
+
+.daily-plan .calendar-leaf input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.daily-plan .agenda-title h2 {
+  margin: 0;
+  font: 650 19px/1.4 var(--yb-font);
+  letter-spacing: -.035em;
+}
+
+.daily-plan .agenda-title span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--sh-ink-3);
+}
+
+.daily-plan .agenda-nav {
+  margin-left: auto;
+  display: flex;
+  border: 1px solid var(--sh-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.daily-plan .agenda-nav button {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  color: var(--sh-ink-2);
+  background: none;
+  font: 20px/1 system-ui;
+}
+
+.daily-plan .agenda-nav button+button {
+  border-left: 1px solid var(--sh-line);
+}
+
+.daily-plan .agenda-nav button:hover,.daily-plan .entry button:hover {
+  background: var(--sh-sunken);
+}
+
+.daily-plan .plan-rows {
+  padding: 0 16px;
+}
+
+.daily-plan .entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 0;
+}
+
+.daily-plan .entry+.entry {
+  border-top: 1px solid color-mix(in srgb,var(--sh-line) 62%,transparent);
+}
+
+.daily-plan .entry input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--sh-ink-3);
+  border-radius: 5px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.daily-plan .entry input:checked {
+  background: var(--sh-crest);
+  border-color: var(--sh-crest);
+}
+
+.daily-plan .entry input:checked:after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border: solid white;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.daily-plan .entry textarea {
+  min-width: 0;
+  min-height: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: 0;
+  flex: 1;
+  padding: 3px 0;
+  resize: none;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--sh-ink);
+  font: 500 14px/1.6 var(--yb-font);
+}
+
+.daily-plan .entry:has(:checked) textarea {
+  color: var(--sh-ink-3);
+  text-decoration: line-through;
+}
+
+.daily-plan .entry button {
+  border: 0;
+  background: none;
+  color: var(--sh-ink-3);
+  width: 28px;
+  height: 32px;
+  border-radius: 6px;
+  opacity: 0;
+}
+
+.daily-plan .entry:hover button,.daily-plan .entry:focus-within button {
+  opacity: 1;
+}
+
+.daily-plan .plan-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 16px;
+  padding: 5px 6px 5px 11px;
+  background: var(--sh-surface);
+  border: 1px solid var(--sh-line);
+  border-radius: 9px;
+  color: var(--sh-ink-3);
+}
+
+.daily-plan .plan-composer input {
+  background: none;
+  color: var(--sh-ink);
+  border: 0;
+  flex: 1;
+  width: 0;
+  outline: none;
+  font: 14px/2 var(--yb-font);
+}
+
+.daily-plan .plan-composer input::placeholder {
+  color: var(--sh-ink-3);
+}
+
+.daily-plan .plan-composer button {
+  border: 0;
+  background: var(--sh-crest);
+  color: white;
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.daily-plan .plan-composer button:disabled {
+  background: var(--sh-sunken);
+  color: var(--sh-ink-3);
+}
+
+.daily-plan .agenda-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  color: var(--sh-ink-3);
+}
+
+.daily-plan .agenda-meta {
+  padding-bottom: 12px;
+}
+
+.daily-plan .agenda-meta .sh-link {
+  margin: 0;
+}
+
+.daily-plan .agenda-meta small {
+  margin-left: auto;
+}
+
+.daily-plan .plan-composer:focus-within,.daily-plan .calendar-leaf:focus-within,.daily-plan :focus-visible {
+  outline: 2px solid var(--sh-crest-text);
+  outline-offset: 2px;
+}
+
+.daily-plan .plan-composer input:focus {
+  outline: none;
+}
+@media(hover:none){
+
+.daily-plan .entry button {
+  opacity: 1;
+}}

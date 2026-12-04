@@ -98,7 +98,7 @@ describe('学生端路由', () => {
     renderApp('/today');
     // 问候语随时段变化（早上好 / 下午好 / 夜深了…），只认「，姓名」
     expect(await screen.findByRole('heading', { level: 1, name: /，陈一舟$/ })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: /^待办/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '今日计划' })).toBeInTheDocument();
   });
 
   it('/insights 渲染「洞察」页，/review 重定向到 /insights', async () => {

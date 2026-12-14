@@ -162,6 +162,7 @@ export default function Today({ today: todayProp } = {}) {
         <h1 className="sh-h1">{greeting(today)}{name ? `，${name}` : ''}</h1>
       </header>
 
+      <div id="student-focus-slot" />
       <div className="sh-grid today">
         {showPushCard && (
           <section className="sh-card sh-wide sh-pushcard" aria-label="开启提醒">

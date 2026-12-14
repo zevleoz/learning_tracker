@@ -1,3 +1,4 @@
+import FocusRecordActions from './FocusRecordActions.jsx';
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DatePicker from '../ui/date-picker.jsx';
@@ -68,7 +69,7 @@ export function GlassRail({ steps, idx, onChange, disabled, label, tone = 'subj'
 }
 
 const ClassicLogForm = forwardRef(function ClassicLogForm({
-  open, mode = 'new', editRow = null, preset = null, onCancelEdit,
+  userId, open, mode = 'new', editRow = null, preset = null, onCancelEdit,
   courses = [], loadingCourses = false, recent = [], customForms = [],
   onAddCustomForm, onSave, busy = false,
 }, ref) {
@@ -142,7 +143,8 @@ const ClassicLogForm = forwardRef(function ClassicLogForm({
     }
     const now = new Date();
     const derived = q.durationMinutes > 0 ? deriveFromEnd(now, q.durationMinutes) : null;
-    if (derived) { setDateStr(derived.dateStr); setStartStr(derived.startStr); setEndStr(derived.endStr); setTyped([]); }
+    if (q.dateStr && q.startStr) { setDateStr(q.dateStr); setStartStr(q.startStr); setEndStr(q.endStr || ''); setTyped([]); }
+    else if (derived) { setDateStr(derived.dateStr); setStartStr(derived.startStr); setEndStr(derived.endStr); setTyped([]); }
     else { setDateStr(toDateStr(now)); setStartStr(toTimeStr(now)); setEndStr(''); setTyped(['start']); }
     if ([1, 2, 3].includes(q.category)) setCategory(q.category);
     else if (leavingEdit) setCategory(1);
@@ -151,7 +153,7 @@ const ClassicLogForm = forwardRef(function ClassicLogForm({
     else if (leavingEdit) setFormValue('');
     setSubjIdx(DEFAULT_EVAL_STATE.subjIdx); setObjIdx(DEFAULT_EVAL_STATE.objIdx);
     setObjDeferred(false); setIsObjNA(false); setEditHadGrade(false);
-    setNotes('');
+    setNotes(q.notes || '');
   }, [open, mode, editRow, preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 课程晚于表单加载完成时补选第一门（与改版前一致：默认第一门 / 最近用过的课）
@@ -230,6 +232,7 @@ const ClassicLogForm = forwardRef(function ClassicLogForm({
 
   return (
     <section ref={ref} className={`ybc ${editing ? 'is-editing' : ''}`} aria-label={editing ? '编辑记录' : '记录学习'} tabIndex={-1}>
+      {open && !editing && <FocusRecordActions preset={preset} userId={userId} busy={busy} />}
       {editing && (
         <div className="ybc-editing">
           <span>正在编辑一条记录</span>

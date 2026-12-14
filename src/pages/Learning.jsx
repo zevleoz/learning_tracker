@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { focusStorageKey, isCurrentFocusReview } from '../lib/focusSession.js';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Pencil, Trash2, Plus, Check, X } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
 import { SUBJECTIVE_STEPS } from '../lib/rating.js';
@@ -221,6 +222,8 @@ const conflictMsg = (c) => `该时间段已有学习记录（${c.start_time} - $
 
 export default function LearningPage() {
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const userId = user?.id;
@@ -480,6 +483,7 @@ export default function LearningPage() {
         category: d.category,
         form: d.form || '',
         durationMinutes: Number(d.durationMinutes) || 0,
+        ...(d.focusId ? d : {}),
       },
     });
     revealInline();
@@ -487,7 +491,8 @@ export default function LearningPage() {
   }
   function closeSheet() {
     // 关闭时一并退出编辑；内嵌表单按 editRow / preset 的变化回到新建状态
-    setSheet(s => ({ ...s, open: false, mode: 'new', editRow: null }));
+    setSheet(s => ({ ...s, open: false, mode: 'new', editRow: null,
+      preset: s.preset?.focusId ? null : s.preset }));
   }
 
   useEffect(() => {
@@ -511,6 +516,16 @@ export default function LearningPage() {
     ['log', 'course', 'category', 'form', 'minutes'].forEach((k) => next.delete(k));
     setSearchParams(next, { replace: true });
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The timer stays mounted in Layout. Consume the handoff once, without putting notes in the URL.
+  useEffect(() => {
+    const preset = location.state?.focusRecord;
+    if (!preset?.focusId || !userId) return;
+    if (location.state.focusUser === userId && isCurrentFocusReview(userId, preset.focusId, preset.focusOwner)) {
+      openNew(preset);
+    }
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location, userId, navigate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ========== 添加自定义 学习行为形式 ========== */
   async function onAddCustomForm(name) {
@@ -585,7 +600,32 @@ export default function LearningPage() {
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ========== 提交（新增） ========== */
+  const focusSaving = useRef(false);
   async function onSubmit(values) {
+    const focus = sheet.open && sheet.preset?.focusId ? sheet.preset : null;
+    if (!focus) return submitRecord(values, null);
+    if (focusSaving.current) return;
+    focusSaving.current = true;
+    try {
+      const save = () => submitRecord(values, focus);
+      return await (navigator.locks?.request
+        ? navigator.locks.request(focusStorageKey(userId), save)
+        : save());
+    } finally {
+      focusSaving.current = false;
+    }
+  }
+
+  async function submitRecord(values, focus) {
+    const stale = () => focus && !isCurrentFocusReview(userId, focus.focusId, focus.focusOwner);
+    const expired = { errors: { time: '本轮状态已更新，请回到今天查看。' } };
+    if (stale()) return expired;
+    if (focus && values.startStr && values.startStr === values.endStr) {
+      return { errors: { time: '请确认开始和结束时间' } };
+    }
+    function finishReview() {
+      if (focus) window.dispatchEvent(new CustomEvent('focus-saved', { detail: focus.focusId }));
+    }
     const newErrors = validateSession(values);
     if (Object.keys(newErrors).length > 0) return { errors: newErrors };
 
@@ -596,6 +636,7 @@ export default function LearningPage() {
       const conflict = await findConflict(payload, user.id);
       if (conflict) return { errors: { time: conflictMsg(conflict) } };
 
+      if (stale()) return expired;
       // 写入由数据库确认之后才算保存成功：insert 的同一次请求把这一行带回来（payload 与之前完全相同）
       const { data: inserted, error } = await supabase
         .from('learning_sessions')
@@ -604,6 +645,7 @@ export default function LearningPage() {
         .single();
       if (error) throw error;
 
+      finishReview();
       toast('记录已保存', { kind: 'success' });
       closeSheet();
       // 马上把已确认的这一行放进列表（最近记录 / 待补填 / 今天与洞察的缓存），再在后台并行与数据库对一次
@@ -613,8 +655,14 @@ export default function LearningPage() {
       return { ok: true };
     } catch (err) {
       // 保存失败：暂存本机，同步状态条会持续提示并自动重试——绝不让记录无声丢失
-      enqueueOutbox({ kind: 'learning_session', payload });
-      setOutboxItems(loadOutbox());
+      if (stale()) return expired;
+      const queued = enqueueOutbox({ kind: 'learning_session', payload });
+      const retained = loadOutbox();
+      if (focus && !retained.some(item => item.id === queued[queued.length - 1]?.id)) {
+        return { errors: { time: '保存失败，请保持页面打开并重试。' } };
+      }
+      finishReview();
+      setOutboxItems(retained);
       let msg = err.message || '保存失败';
       if (msg.includes('row-level security')) {
         msg = '权限不足：登录状态可能已过期，请重新登录';
@@ -843,11 +891,11 @@ export default function LearningPage() {
             mode={sheet.mode}
             editRow={sheet.editRow}
             preset={sheet.preset}
+            userId={userId}
             courses={courses}
             loadingCourses={loadingCourses}
             recent={recent}
             customForms={customForms}
-            onAddCustomForm={onAddCustomForm}
             onSave={sheet.mode === 'edit' ? onSaveEdit : onSubmit}
             onClose={closeSheet}
             onCancelEdit={closeSheet}
@@ -975,6 +1023,7 @@ export default function LearningPage() {
         <div className={classic ? 'ybc-cols' : 'yb-contents'}>
           {classic && (courses.length > 0 || loadingCourses) && (
             <ClassicLogForm
+              userId={userId}
               ref={classicRef}
               open={sheet.open}
               mode={sheet.mode}
@@ -1109,11 +1158,11 @@ export default function LearningPage() {
         mode={sheet.mode}
         editRow={sheet.editRow}
         preset={sheet.preset}
+        userId={userId}
         courses={courses}
         loadingCourses={loadingCourses}
         recent={recent}
         customForms={customForms}
-        onAddCustomForm={onAddCustomForm}
         onSave={sheet.mode === 'edit' ? onSaveEdit : onSubmit}
         busy={busy}
       />

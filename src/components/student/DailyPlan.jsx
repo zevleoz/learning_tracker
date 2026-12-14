@@ -26,6 +26,8 @@ function Entry({ item, change, remove, addAfter, focus }) {
       onKeyDown={e => {
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); addAfter(); }
       }} />
+    <button type="button" className="plan-focus-start" disabled={!item.text.trim()}
+      aria-label={'开始专注：' + item.text} onClick={() => window.dispatchEvent(new CustomEvent('focus-plan', { detail: item.text.trim() }))}>开始</button>
     <button type="button" aria-label={'删除计划：' + item.text} onClick={remove}>×</button>
   </div>;
 }

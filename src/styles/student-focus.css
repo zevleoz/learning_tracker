@@ -1,0 +1,155 @@
+.yb-focus-feature, .yb-focus-overlay {
+  --focus-ink: #352c25;
+  --focus-paper: #f8edd9;
+  --focus-red: #812e38;
+  color: var(--focus-ink);
+}
+.yb-focus-feature {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: 212px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #f5ead1;
+}
+.yb-focus-feature-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 64%;
+  background: url('../components/student/focus-art/pomodoro-vine.webp') 78% 48% / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #000 32%);
+}
+.yb-focus-feature-body { width: 65%; padding: 23px clamp(20px, 3vw, 40px); }
+.yb-focus-home-clock, .yb-focus-digits {
+  font-family: Baskerville, Georgia, serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 400;
+  letter-spacing: -.045em;
+}
+.yb-focus-home-clock { display: block; margin: 3px 0 13px; font-size: clamp(59px, 6.5vw, 85px); line-height: 1; }
+.yb-focus-controls { display: flex; align-items: center; gap: 12px; }
+.yb-focus-context { color: #605649; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.yb-focus-feature button, .yb-focus-overlay button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 14px;
+  background: #fffaf0cb;
+  color: var(--focus-ink);
+  font: 550 14px/1.35 system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.yb-focus-feature .yb-focus-primary, .yb-focus-overlay .yb-focus-primary {
+  background: var(--focus-red);
+  color: #fff;
+  padding-inline: 16px;
+  flex-shrink: 0;
+}
+.yb-focus-overlay button:disabled { opacity: .65; cursor: default; }
+.yb-focus-feature :focus-visible, .yb-focus-overlay :focus-visible { outline: 2px solid var(--focus-red); outline-offset: 3px; }
+.yb-focus-feature [role="status"] { margin: 8px 0 0; font-size: 13px; }
+.yb-focus-notebook { margin: 8px 0; color: var(--yb-ink-2, #524a42); font-size: 13px; }
+.yb-focus-notebook summary { min-height: 36px; cursor: pointer; padding-block: 8px; }
+.yb-focus-notebook summary span { color: var(--yb-ink-3, #62584c); margin-inline-start: 4px; }
+
+body:has(.yb-focus-overlay[open]) { overflow: hidden; }
+.yb-focus-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--focus-paper);
+  color-scheme: light;
+  font-family: var(--yb-font, system-ui, sans-serif);
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+.yb-focus-overlay::backdrop { background: #eee6d6; }
+.yb-focus-layout { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 100%; }
+.yb-focus-landscape { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+.yb-focus-landscape::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #f8edd9 4%, #f8edd9aa 30%, transparent 60%); }
+.yb-focus-vine {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  mask-image: linear-gradient(90deg, transparent 4%, #000 36%);
+}
+.yb-focus-unripe { filter: hue-rotate(62deg) saturate(.67); }
+.yb-focus-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  padding: max(14px, env(safe-area-inset-top)) clamp(18px, 4vw, 66px) 0;
+}
+.yb-focus-nav button {
+  min-height: 44px;
+  border-radius: 24px;
+  padding-inline: 13px;
+  backdrop-filter: blur(12px);
+  font-size: 13px;
+}
+.yb-focus-reading {
+  width: min(55%, 750px);
+  padding: 40px 0 clamp(48px, 11dvh, 120px) clamp(28px, 8vw, 140px);
+  margin: auto 0;
+}
+.yb-focus-reading h2 { margin: 0 0 9px; font: 500 clamp(19px, 2.4vw, 32px)/1.4 "Songti SC", serif; overflow-wrap: anywhere; }
+.yb-focus-reading > p { margin: 14px 0; max-width: 42ch; font-size: 14px; line-height: 1.55; color: #684b37; }
+.yb-focus-digits { display: block; font-size: clamp(72px, 11vw, 170px); line-height: 1; }
+.yb-focus-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 22px; }
+.yb-focus-overlay .yb-focus-quiet { border: 1px solid #d8c7ab; background: #fff8e977; }
+.yb-focus-details { max-width: 28rem; margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; }
+.yb-focus-details label { width: 100%; }
+.yb-focus-details input {
+  display: block;
+  margin-top: 7px;
+  height: 46px;
+  width: 100%;
+  border: 1px solid #d5c8af;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: var(--focus-ink);
+  padding: 8px 12px;
+  font-size: 16px;
+}
+.yb-focus-reminder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; font-size: 13px; }
+.yb-focus-reminder button { background: transparent; color: var(--focus-red); }
+.yb-focus-thoughts { display: grid; gap: 5px; list-style: none; padding: 0; margin: 8px 0; font-size: 13px; }
+.yb-focus-thoughts li { display: flex; gap: 9px; overflow-wrap: anywhere; }
+.yb-focus-thoughts time { opacity: .8; font-variant-numeric: tabular-nums; flex: none; }
+@media (max-width: 700px) {
+  .yb-focus-feature { min-height: 142px; border-radius: 13px; }
+  .yb-focus-feature-body { padding: 14px 16px; width: 76%; }
+  .yb-focus-feature-art { width: 56%; background-position: 76% 49%; mask-image: linear-gradient(90deg, transparent, #000 32%); }
+  .yb-focus-home-clock { font-size: 52px; margin-bottom: 10px; }
+  .yb-focus-controls { gap: 8px; }
+  .yb-focus-context { max-width: 90px; }
+  .yb-focus-vine {
+    width: 130%;
+    height: auto;
+    mask-image: linear-gradient(180deg, #000 78%, transparent);
+  }
+  .yb-focus-landscape::after { background: linear-gradient(0deg, #f8edd9 32%, transparent 66%); }
+  .yb-focus-nav { padding-bottom: min(19dvh, 150px); }
+  .yb-focus-reading { margin: auto 0 0; width: 100%; padding: 20px 18px max(48px, 12dvh, env(safe-area-inset-bottom)); }
+  .yb-focus-digits { font-size: clamp(64px, 20vw, 128px); }
+  .yb-focus-actions { gap: 5px; }
+  .yb-focus-actions button { padding-inline: 10px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yb-focus-overlay[open] { animation: yb-focus-enter .32s ease-out; }
+  @keyframes yb-focus-enter { from { opacity: 0; } to { opacity: 1; } }
+}

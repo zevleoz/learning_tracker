@@ -7,7 +7,7 @@ export default {
     '^@/(.*)$': '<rootDir>/src/$1',
     // identity-obj-proxy 并未安装，改用已有的空桩，否则任何 import '*.css' 的组件都无法被测试
     '\\.(css|less|scss|sass)$': '<rootDir>/src/__mocks__/fileMock.js',
-    '\\.(png|jpg|jpeg|gif|svg)$': '<rootDir>/src/__mocks__/fileMock.js',
+    '\\.(png|jpg|jpeg|gif|svg|webp)$': '<rootDir>/src/__mocks__/fileMock.js',
     '^../lib/supabase$': '<rootDir>/src/__mocks__/supabase.js',
     '^../lib/supabase.js$': '<rootDir>/src/__mocks__/supabase.js',
     // src/components/<dir>/ 下的组件

@@ -206,28 +206,17 @@ describe('Learning Component', () => {
     });
   });
 
-  it('should add custom learning form', async () => {
+  it('limits each new activity to three choices even when historical custom forms exist', async () => {
     seedBase();
+    supabase.__setTableData('user_learning_forms', [{ id:'prior', student_id:'test-user-1', name:'在线课程' }]);
     renderLearning();
     await waitForForm();
-
-    // 学习行为形式 chip 行末的「＋ 自定义」
-    fireEvent.click(screen.getByRole('button', { name: '＋ 自定义' }));
-
-    await waitFor(() => {
-      expect(document.querySelectorAll('input[placeholder*="填写一个新的形式名称"]').length).toBeGreaterThan(0);
-    });
-
-    fireEvent.change(document.querySelector('input[placeholder*="填写一个新的形式名称"]'), { target: { value: '在线课程' } });
-    fireEvent.click(screen.getByRole('button', { name: '添加' }));
-
-    await waitFor(() => {
-      const calls = supabase.__getCallHistory();
-      const insertCall = calls.find(c => c.method === 'insert' && c.table === 'user_learning_forms');
-      expect(insertCall).toBeDefined();
-      expect(insertCall.args.name).toBe('在线课程');
-      expect(insertCall.args.student_id).toBe('test-user-1');
-    });
+    for (const [category, first] of [['学习','自主预习'],['复习','自主复习'],['练习','自主练习']]) {
+      fireEvent.click(screen.getByRole('radio', { name: category }));
+      const group = screen.getByRole('group', { name:'学习行为形式' });
+      expect([...group.querySelectorAll('button')].map(button => button.textContent))
+        .toEqual([first, '校外线上', '校外线下']);
+    }
   });
 
   it('should render with subjective evaluation by default', async () => {

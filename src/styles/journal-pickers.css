@@ -1,0 +1,75 @@
+.yb-jp-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.yb-jp-pair .yb-jp-control,.yb-jp-date{display:flex;align-items:center;gap:7px;min-height:44px;min-width:0;background:transparent;border:1px solid var(--lg-line,#dfe1e6);border-radius:10px;padding:0 10px;color:var(--lg-ink,#22252a);font-size:14px;cursor:pointer;touch-action:manipulation}
+.yb-jp-control>span{color:var(--lg-ink-3,#686c74);font-size:12px;flex:none}
+.yb-jp-control>b,.yb-jp-control select{font:inherit;font-weight:500;flex:1;text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;min-width:0;appearance:none;background:none;color:inherit;border:0;cursor:pointer}
+.yb-jp-control select{height:100%;margin:0 -32px 0 -40px;padding:0 32px 0 40px}
+.yb-jp-control svg,.yb-jp-control span{pointer-events:none;flex:none}
+.yb-jp-control svg{color:#838892}
+.yb-jp-control:disabled{opacity:.55}
+.yb-jp-date{border:0;padding:0 3px;font-size:14px;color:var(--lg-crest-text,#912339)}
+.yb-jp-sheet{box-sizing:border-box;margin:auto auto 0;position:fixed;inset:0;width:min(100%,480px);max-width:100%;max-height:94dvh;border:0;border-radius:24px 24px 0 0;background:var(--lg-surface,#fff);color:var(--lg-ink,#23262b);padding:0;overscroll-behavior:contain;box-shadow:0 -10px 54px #15233119}
+.yb-jp-sheet::backdrop{background:#16233850;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.yb-jp-body{padding:12px 16px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.yb-jp-sheet button{background:transparent;color:inherit;border:0;cursor:pointer;min-height:44px;touch-action:manipulation;font-size:16px}
+.yb-jp-sheet button:active{background:var(--lg-sunken,#f1f3f5)}
+.yb-jp-head,.yb-jp-list button{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.yb-jp-head{font-size:19px}
+.yb-jp-head button{border-radius:50%;width:44px;display:grid;place-items:center;background:var(--lg-sunken,#f2f3f6)}
+.yb-jp-parent{font-size:13px;color:var(--lg-ink-3,#686c74);margin-top:-8px;overflow-wrap:anywhere}
+.yb-jp-search{border:none;padding:10px 14px;border-radius:12px;background:var(--lg-sunken,#f2f3f6);font-size:16px;min-height:46px;color:inherit}
+.yb-jp-list{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+.yb-jp-list button{padding:12px;min-height:52px;width:100%;text-align:left;overflow-wrap:anywhere;border-radius:12px}
+.yb-jp-list button[aria-pressed=true]{background:var(--lg-crest-soft,#f9edef);color:var(--lg-crest-text,#922638);font-weight:600}
+.yb-jp-list svg{flex:none}
+.yb-jp-sheet .yb-jp-add{border-top:1px solid var(--lg-line,#eee);color:var(--lg-crest-text,#922638)}
+.yb-jp-calendar{position:relative}
+.yb-jp-calendar nav{display:flex;justify-content:space-between;position:absolute;inset:0 0 auto}
+.yb-jp-calendar nav button{display:grid;place-items:center;width:44px;border-radius:50%}
+.yb-jp-calendar svg{fill:currentColor;width:18px}
+.yb-jp-calendar .rdp-month_caption{height:44px;display:grid;place-items:center;font-size:17px;font-weight:600}
+.yb-jp-calendar table{width:100%;table-layout:fixed;border-collapse:collapse}
+.yb-jp-calendar th{color:var(--lg-ink-3,#686c74);font-size:13px;height:34px;font-weight:400}
+.yb-jp-calendar td{padding:0;text-align:center}
+.yb-jp-calendar td button{width:100%;padding:0;min-height:46px;border-radius:14px;font-variant-numeric:tabular-nums}
+.yb-jp-calendar .rdp-outside{opacity:.44}
+.yb-jp-calendar .rdp-today button{box-shadow:inset 0 0 0 1px #b56270}
+.yb-jp-calendar [aria-selected=true] button{background:#992939;color:white;font-weight:600}
+.yb-jp-days{display:flex;gap:8px}
+.yb-jp-days button{flex:1;border-radius:12px;background:var(--lg-sunken,#f1f3f5);font-size:14px}
+.yb-jp-calendar-pop{padding:8px}
+.yb-jp-calendar-pop .rdp-root{position:relative}
+@media(max-width:899px){.yb-jp-pair{gap:0}.yb-jp-pair .yb-jp-control{padding:0 4px;border:0;min-height:48px;gap:5px}.yb-jp-pair .yb-jp-control+.yb-jp-control{padding-left:10px}.yb-jp-control b{font-size:15px}}
+@media(prefers-reduced-transparency:reduce){.yb-jp-sheet::backdrop{backdrop-filter:none;background:#16233899}}
+.yb-jp-pair label.yb-jp-control{position:relative;padding:0;overflow:hidden}
+.yb-jp-pair label.yb-jp-control>span,.yb-jp-pair label.yb-jp-control>svg{position:absolute;z-index:1;top:50%;transform:translateY(-50%)}
+.yb-jp-pair label.yb-jp-control>span{left:10px}
+.yb-jp-pair label.yb-jp-control>svg{right:8px}
+.yb-jp-pair label.yb-jp-control select{box-sizing:border-box;margin:0;width:100%;padding:0 28px 0 42px;backdrop-filter:none;-webkit-backdrop-filter:none;background:transparent;border:none;box-shadow:none}
+.yb-jp-calendar-pop button[aria-selected=true],.yb-jp-calendar-pop [aria-selected=true] button{background:#992939;color:#fff}
+
+/* Keep the existing date and duration controls aligned within the journal. */
+.yb-form--two-col .yb-log-time .yb-times{align-items:stretch}
+.yb-log-time .yb-times__date>div{width:100%}
+.yb-log-time .yb-timecol:nth-child(2) .yb-timecol__h{justify-content:center}
+.yb-log-activity .yb-seg .yb-dot{display:none}
+.yb-log-activity .yb-chips .yb-chip{justify-content:center;gap:6px;flex:1 1 auto;padding-inline:4px;border:none;border-radius:9px;background:transparent}
+.yb-log-activity .yb-chip::before{content:"";width:14px;height:14px;border-radius:50%;border:1px solid var(--lg-ink-3);flex:none}
+.yb-log-activity .yb-chip[aria-pressed=true]::before{background:var(--lg-crest);border-color:var(--lg-crest);box-shadow:inset 0 0 0 3px var(--lg-surface)}
+.yb-log-activity .yb-chip[aria-pressed=true]{color:var(--lg-crest-text);font-weight:600}
+@media(max-width:899px){
+ .yb-sheet--journal .yb-form .yb-log-section>.yb-label{font-size:14px;color:var(--lg-ink)}
+ .yb-sheet--journal .yb-form .yb-log-activity>.yb-label,.yb-sheet--journal .yb-form .yb-log-time>.yb-label{display:none}
+ .yb-sheet--journal .yb-form .yb-log-activity{gap:3px;padding-block:10px 3px}
+ .yb-sheet--journal .yb-form .yb-log-time .yb-chip:not([aria-pressed=true]){background:var(--lg-sunken);border-color:transparent}
+ .yb-sheet--journal .yb-form .yb-log-time .yb-chip::after{content:"′"}
+ .yb-sheet--journal .yb-form .yb-log-time .yb-now{min-width:44px;color:var(--lg-crest-text);text-decoration:none}
+ .yb-sheet--journal .yb-form .yb-log-courses{padding-block:6px 3px;gap:3px}
+ .yb-sheet--journal .yb-form .yb-log-courses .yb-manage{min-height:40px}
+ .yb-sheet--journal .yb-form .yb-log-notes label{position:absolute;clip-path:inset(50%)}
+ .yb-sheet--journal .yb-form .yb-log-notes{padding:0}
+ .yb-sheet--journal .yb-form .yb-log-notes textarea.yb-input{height:52px;border:none}
+ .yb-sheet--journal .yb-form .yb-log-notes textarea.yb-input:focus{height:84px}
+ .yb-sheet--journal .yb-form .yb-log-grade .yb-grades{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+ .yb-sheet--journal .yb-form .yb-log-grade .yb-grades button{height:44px}
+ .yb-sheet--journal .yb-sheet__b{scroll-padding-block:12px calc(92px + env(safe-area-inset-bottom))}
+}

@@ -32,11 +32,11 @@ describe('记一下：章节 / 单元按 order_idx 排序', () => {
     fireEvent.click(await screen.findByRole('button', { name: '记一下' }));
     const chapterSelect = await waitFor(() => screen.getByRole('combobox', { name: '章节' }));
     const chapterNames = within(chapterSelect).getAllByRole('option').map((o) => o.textContent);
-    expect(chapterNames).toEqual(['不选章节', '第一章', '第二章']);
+    expect(chapterNames).toEqual(['不选章节', '第一章', '第二章', '＋ 新建章节']);
 
     fireEvent.change(chapterSelect, { target: { value: 'ch1' } });
     const unitNames = within(screen.getByRole('combobox', { name: '单元' })).getAllByRole('option').map((o) => o.textContent);
-    expect(unitNames).toEqual(['整章', '单元一', '单元二']);
+    expect(unitNames).toEqual(['整章', '单元一', '单元二', '＋ 新建单元']);
 
     const courseSelect = supabase.__getCallHistory().find((c) => c.method === 'select' && c.table === 'courses');
     expect(courseSelect.args.fields).toMatch(/chapters\(id, name, order_idx/);

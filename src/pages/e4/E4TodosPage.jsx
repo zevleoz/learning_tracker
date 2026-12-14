@@ -1,18 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { CalendarDays, CalendarClock, ChevronRight } from 'lucide-react';
+import { CalendarClock } from 'lucide-react';
 import { listUpcomingMeetings, updateE4Student } from '../../lib/e4Store.js';
 import {
-  daysUntil, groupStudents, filterByScope, reportActionFor, formatMeetingRange, meetingTypeLabel,
+  daysUntil,
+  groupStudents,
+  filterByScope,
+  reportActionFor,
+  formatMeetingRange,
 } from '../../lib/e4Todos.js';
 import { useAuth } from '../../lib/useAuth.js';
 import ScopeSwitch, { useE4Scope } from '../../components/e4/ScopeSwitch.jsx';
+import Y4LinkModal from '../../components/e4/Y4LinkModal.jsx';
 import { toast } from '../../lib/toast.js';
-import { Card, CardContent } from '@/components/ui/card.jsx';
-import { Badge } from '@/components/ui/badge.jsx';
 import { Button } from '@/components/ui/button.jsx';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog.jsx';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog.jsx';
 import { DatePicker } from '@/components/ui/date-picker.jsx';
 import { useDayKey } from '../../lib/e4DayKey.js';
 
@@ -68,7 +77,12 @@ function ScheduleDialog({ item, onClose, onSaved }) {
   );
 
   return (
-    <Dialog open={!!item} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open={!!item}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent
         onClose={onClose}
         className="border-[var(--e4-line-2)] bg-[var(--e4-bg-2)] text-[var(--e4-ink)]"
@@ -112,94 +126,90 @@ function ScheduleDialog({ item, onClose, onSaved }) {
   );
 }
 
-function MeetingCard({ item, index, hot, onClick, onWriteReport, onSchedule }) {
+function MeetingCard({ item, hot, onWriteReport, onSchedule }) {
   const diff = daysUntil(item.next_meeting_date);
   const overdue = diff !== null && diff < 0;
-  const typeLabel = meetingTypeLabel(item.next_meeting_type);
   // 待写报告组：主操作按会议类型给出（首次会议记录报告 / 过程中报告）
-  const action = hot ? reportActionFor(item) : null;
+  const nav = useNavigate();
+  const action = reportActionFor(item);
+  const base = '/e4/students/' + item.id;
+  const progress = item.next_meeting_type === 'progress';
 
+  const ready = !!item.latest_prep_id;
+  const date = item.next_meeting_date;
+  const dated = date && (!overdue || hot);
+  const title = dated ? formatMeetingRange(date, item.next_meeting_end_date) : '待安排';
+  const detail = hot ? Math.abs(diff) + ' 天前' : diff === 0 ? '今天' : dated ? diff + ' 天后' : '暂无日期';
+  const goPrep = () =>
+    ready
+      ? nav('/e4/prep/' + item.latest_prep_id)
+      : item.y4_report_id
+        ? nav(base + '/new-prep')
+        : onWriteReport({ ...action, linkRequired: true, path: base + '/new-prep' });
+  const goReport = () =>
+    progress && !item.tracker_profile_id && !item.draft_progress_id ? nav(base) : onWriteReport(action);
+  const draft = progress ? item.draft_progress_id : item.draft_first_id;
+  const prep = !progress && !draft && !hot;
+  const needsTracker = progress && !draft && !item.tracker_profile_id;
+  const needY4 = prep ? !ready && !item.y4_report_id : action.linkRequired;
+  const label = draft
+    ? progress
+      ? '续写过程报告'
+      : '续写首次报告'
+    : needsTracker
+      ? '去档案关联'
+      : needY4
+        ? '关联 Y4 测评'
+        : prep
+          ? ready
+            ? '打开会前准备'
+            : '生成会前准备'
+          : progress
+            ? '写过程报告'
+            : '写首次报告';
+  const status = draft
+    ? '有未完成草稿'
+    : needsTracker
+      ? '待关联一表人才'
+      : needY4
+        ? prep
+          ? '关联后做会前准备'
+          : '关联后写首次报告'
+        : progress
+          ? '共 ' + item.touch_count + ' 份报告'
+          : hot
+            ? '待写首次报告'
+            : ready
+              ? '已有会前准备'
+              : '尚未准备';
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.04, duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
-    >
-      <Card
-        role="button"
-        tabIndex={0}
-        onClick={onClick}
-        onKeyDown={(e) => { if (e.key === 'Enter') onClick(); }}
-        className={`group h-full cursor-pointer bg-[var(--e4-bg-2)] text-[var(--e4-ink)] shadow-none transition-colors hover:bg-[var(--e4-bg-3)] ${
-          hot
-            ? 'border-amber-500/35 hover:border-amber-500/55'
-            : 'border-[var(--e4-line)] hover:border-[var(--e4-line-2)]'
-        }`}
-      >
-        <CardContent className="flex h-full flex-col gap-3 p-4">
-          <div className="flex items-center justify-between">
-            <Badge
-              variant={item.next_meeting_type === 'progress' ? 'secondary' : 'default'}
-              className={
-                item.next_meeting_type === 'progress'
-                  ? 'border-[var(--e4-line-2)] bg-transparent text-[var(--e4-ink-2)] hover:bg-transparent'
-                  : 'border-transparent bg-[var(--e4-accent-dim)] text-[var(--e4-accent-strong)] hover:bg-[var(--e4-accent-dim)]'
-              }
-            >
-              {typeLabel}
-            </Badge>
-            <span className="flex items-center gap-1">
-              <button
-                type="button"
-                title="安排下次会议"
-                onClick={(e) => { e.stopPropagation(); onSchedule(); }}
-                onKeyDown={(e) => e.stopPropagation()}
-                className="rounded-md p-1 text-[var(--e4-ink-3)] transition-colors hover:bg-[var(--e4-accent-dim)] hover:text-[var(--e4-accent-strong)]"
-              >
-                <CalendarClock size={16} />
-              </button>
-              <ChevronRight
-                size={15}
-                className="text-[var(--e4-ink-3)] transition-transform group-hover:translate-x-0.5"
-              />
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <span className="e4-student-avatar e4-recent-avatar">{item.display_name?.charAt(0) || '?'}</span>
-            <div className="min-w-0">
-              <div className="truncate text-[15px] font-semibold">{item.display_name}</div>
-              <div className="truncate text-[12px] text-[var(--e4-ink-3)]">
-                {[item.grade, item.school].filter(Boolean).join(' · ') || '年级学校未填写'}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-auto flex items-center gap-1.5 text-[13px] text-[var(--e4-ink-2)]">
-            <CalendarDays size={14} />
-            <span>{formatMeetingRange(item.next_meeting_date, item.next_meeting_end_date)}</span>
-            {diff === 0 && <span className="font-semibold text-amber-500 [body.e4-light_&]:text-amber-700">· 今天</span>}
-            {diff !== null && diff > 0 && <span className="text-[var(--e4-ink-3)]">· {diff} 天后</span>}
-            {overdue && <span className="text-[var(--e4-ink-3)]">· {hot ? `${-diff} 天前` : `已过 ${-diff} 天`}</span>}
-          </div>
-
-          {action && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onWriteReport(action.path); }}
-              onKeyDown={(e) => e.stopPropagation()}
-              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-[13px] font-semibold text-amber-500 transition-colors hover:bg-amber-500/20 [body.e4-light_&]:text-amber-700"
-            >
-              {action.label}
-            </button>
-          )}
-
-          <div className="border-t border-[var(--e4-line)] pt-2.5 text-[12px] text-[var(--e4-ink-3)]">
-            已出报告 <span className="font-semibold text-[var(--e4-ink-2)]">{item.touch_count}</span> 份
-          </div>
-        </CardContent>
-      </Card>
-    </motion.div>
+    <div className={'agendaRow ' + (hot ? 'past' : '')}>
+      <div className="when">
+        <b>{title}</b>
+        <span className={diff === 0 || !dated ? 'normalOnly' : ''}>{detail}</span>
+      </div>
+      <button className="e4-agenda-student" title="打开学生档案" onClick={() => nav(base)}>
+        <span>
+          <b>
+            {item.display_name} <small>↗</small>
+          </b>
+          <em>{[item.grade, item.school].filter(Boolean).join(' · ')}</em>
+        </span>
+      </button>
+      <div className="e4-agenda-purpose">
+        <b>{progress ? '进程复盘' : '首次会议'}</b>
+        <span>{status}</span>
+      </div>
+      <div className="rowTools">
+        <button className="mainAct" onClick={prep ? goPrep : goReport}>
+          {label}
+        </button>
+        <button className="reschedule" onClick={onSchedule}>
+          <CalendarClock size={15} />
+          {dated ? '改期' : '安排'}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -210,10 +220,15 @@ export default function E4TodosPage() {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
   const [scheduleTarget, setScheduleTarget] = useState(null);
+  const [period, setPeriod] = useState('all');
+  const [linkTarget, setLinkTarget] = useState(null);
 
   function load() {
     listUpcomingMeetings()
-      .then((rows) => { setItems(rows); setError(''); })
+      .then((rows) => {
+        setItems(rows);
+        setError('');
+      })
       .catch((err) => setError(err.message));
   }
 
@@ -229,38 +244,39 @@ export default function E4TodosPage() {
   const dayKey = useDayKey();
   const grouped = useMemo(() => groupStudents(visible), [visible, dayKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 首次会议 → 会前准备工作台；进程中 → 最新报告编辑界面；都没有则回退到学生档案
-  function openItem(item) {
-    const diff = daysUntil(item.next_meeting_date);
-    if (item.next_meeting_type === 'first' && diff !== null && diff <= 0) {
-      nav(reportActionFor(item).path);
-    } else if (item.next_meeting_type === 'progress' && item.latest_report_id) {
-      nav(`/e4/reports/${item.latest_report_id}/build`);
-    } else if (item.next_meeting_type === 'first' && item.latest_prep_id) {
-      nav(`/e4/prep/${item.latest_prep_id}`);
-    } else if (item.latest_report_id) {
-      nav(`/e4/reports/${item.latest_report_id}/build`);
-    } else {
-      nav(`/e4/students/${item.id}`);
-    }
+  function openReportAction(student, action) {
+    if (action.linkRequired) setLinkTarget({ student, path: action.path });
+    else nav(action.path);
   }
 
   return (
-    <div className="e4-page">
+    <div className="e4-page agendaPage">
       <div className="e4-page-head">
         <div>
+          {
+            <div className="dateLine">
+              {new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}
+            </div>
+          }
           <h1 className="e4-page-title">待办事项</h1>
-          <p className="e4-page-subtitle">会议已过但还没写报告的排在最前；没有日期的归入「待安排」</p>
         </div>
-        <ScopeSwitch value={scope} onChange={setScope} />
+        <div className="e4-action-group">
+          <ScopeSwitch value={scope} onChange={setScope} />
+          <button className="e4-btn-primary" onClick={() => nav('/e4/new')}>
+            ＋ 新建 E4 学生
+          </button>
+        </div>
       </div>
 
       {error && <div className="e4-inline-error">{error}</div>}
 
       {items === null && !error && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="e4-agenda-list">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-[168px] animate-pulse rounded-xl border border-[var(--e4-line)] bg-[var(--e4-bg-2)]" />
+            <div
+              key={i}
+              className="h-[168px] animate-pulse rounded-xl border border-[var(--e4-line)] bg-[var(--e4-bg-2)]"
+            />
           ))}
         </div>
       )}
@@ -276,36 +292,71 @@ export default function E4TodosPage() {
         </div>
       )}
 
-      {grouped.map((group) => (
-        <section key={group.key} className="mb-7">
-          <div className="mb-3 flex items-center gap-2">
-            <h2 className="text-[13px] font-semibold tracking-wide text-[var(--e4-ink-2)]">
-              {group.title}
-            </h2>
-            <span className="text-[12px] text-[var(--e4-ink-3)]">{group.rows.length}</span>
-            <div className="h-px flex-1 bg-[var(--e4-line)]" />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {group.rows.map((item, i) => (
-              <MeetingCard
-                key={item.id}
-                item={item}
-                index={i}
-                hot={group.key === 'report'}
-                onClick={() => openItem(item)}
-                onWriteReport={(path) => nav(path)}
-                onSchedule={() => setScheduleTarget(item)}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
-
-      <ScheduleDialog
-        item={scheduleTarget}
-        onClose={() => setScheduleTarget(null)}
-        onSaved={load}
-      />
+      {visible && (
+        <div className="agendaBar">
+          {[
+            ['all', '全部'],
+            ['report', '待写报告'],
+            ['today', '今天'],
+            ['week', '未来 7 天'],
+            ['later', '之后'],
+            ['unscheduled', '待安排'],
+          ].map(([key, label]) => (
+            <button key={key} aria-pressed={period === key} onClick={() => setPeriod(key)}>
+              {label}
+              <span>
+                {key === 'all' ? visible.length : grouped.find((g) => g.key === key)?.rows.length || 0}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {visible?.length > 0 && period !== 'all' && !grouped.some((g) => g.key === period) && (
+        <div className="e4-empty">
+          这一组暂无事项。
+          <button className="lineAct" onClick={() => setPeriod('all')}>
+            查看全部
+          </button>
+        </div>
+      )}
+      <div className="e4-agenda-groups">
+        {grouped
+          .filter((g) => period === 'all' || period === g.key)
+          .map((group) => (
+            <section data-period={group.key} key={group.key} className="mb-7">
+              <div className="mb-3 flex items-center gap-2">
+                <h2 className="text-[13px] font-semibold tracking-wide text-[var(--e4-ink-2)]">
+                  {group.title}
+                </h2>
+                <span className="text-[12px] text-[var(--e4-ink-3)]">{group.rows.length}</span>
+                <div className="h-px flex-1 bg-[var(--e4-line)]" />
+              </div>
+              <div className="e4-agenda-list">
+                {group.rows.map((item) => (
+                  <MeetingCard
+                    key={item.id}
+                    item={item}
+                    hot={group.key === 'report'}
+                    onWriteReport={(action) => openReportAction(item, action)}
+                    onSchedule={() => setScheduleTarget(item)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+      </div>
+      <ScheduleDialog item={scheduleTarget} onClose={() => setScheduleTarget(null)} onSaved={load} />
+      {linkTarget && (
+        <Y4LinkModal
+          open
+          student={linkTarget.student}
+          onClose={() => setLinkTarget(null)}
+          onSaved={(association) => {
+            if (association.y4_report_id) nav(linkTarget.path);
+            else load();
+          }}
+        />
+      )}
     </div>
   );
 }

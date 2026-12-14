@@ -71,9 +71,17 @@ describe('groupStudents（分组与顺序）', () => {
 
 describe('reportActionFor（待写报告主操作）', () => {
   it('首次 / 过程中按类型给出文案与新建路径', () => {
-    expect(reportActionFor(stu({ id: 'a' }))).toEqual({ label: '填写首次会议记录报告', path: '/e4/students/a/new-first' });
+    expect(reportActionFor(stu({ id: 'a', y4_report_id: 46 }))).toEqual({ label: '填写首次会议记录报告', path: '/e4/students/a/new-first' });
     expect(reportActionFor(stu({ id: 'a', next_meeting_type: 'progress' })))
       .toEqual({ label: '填写过程中报告', path: '/e4/students/a/new-progress' });
+  });
+
+  it('缺 Y4 报告且没有草稿时，先关联再新建', () => {
+    expect(reportActionFor(stu({ id: 'a' }))).toMatchObject({
+      label: '关联 Y4 报告',
+      linkRequired: true,
+      path: '/e4/students/a/new-first',
+    });
   });
 
   it('已有同类草稿时回到草稿', () => {

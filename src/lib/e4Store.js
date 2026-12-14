@@ -235,7 +235,7 @@ export async function deleteReport(id) {
 // 待办查询：009 迁移未执行（无 next_meeting_end_date 列）时退化为不含结束日的查询，
 // 结束日视为 null，其余逻辑不变 —— 避免迁移执行前整个待办页读取失败。
 async function fetchTodoStudents() {
-  const base = 'id, display_name, grade, school, advisor_id, next_meeting_date, next_meeting_type';
+  const base = 'id, display_name, gender, grade, school, tracker_profile_id, advisor_id, next_meeting_date, next_meeting_type, y4_student_id, y4_student_name, y4_report_id';
   const query = (cols) => supabase
     .from('e4_students')
     .select(cols)

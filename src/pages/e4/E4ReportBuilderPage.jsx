@@ -34,12 +34,21 @@ const STEPS = [
   { id: 'finish', label: '完成' },
 ];
 
+function readDraftStep(key) {
+  if (key) {
+    try {
+      const saved = localStorage.getItem(key);
+      if (STEPS.some(({ id }) => id === saved)) return saved;
+    } catch { /* 本机存储不可用时，从第一步开始 */ }
+  }
+  return STEPS[0].id;
+}
+
 // ----------------------------------------------------------------
 // 路由 A：/e4/students/:studentId/new-first —— 拉取协议并建档
 // ----------------------------------------------------------------
-function NewFirstFlow({ studentId }) {
+function NewFirstFlow({ studentId, profile }) {
   const nav = useNavigate();
-  const { profile } = useAuth();
   const [student, setStudent] = useState(null);
   const [phase, setPhase] = useState('idle'); // idle | fetching | error
   const [error, setError] = useState('');
@@ -139,11 +148,12 @@ function NewFirstFlow({ studentId }) {
 // ----------------------------------------------------------------
 // 路由 B：/e4/reports/:reportId/build —— 编辑既有报告
 // ----------------------------------------------------------------
-function BuildFlow({ reportId }) {
+function BuildFlow({ reportId, stepStorageKey }) {
   const nav = useNavigate();
   const [report, setReport] = useState(null);
   const [loadError, setLoadError] = useState('');
-  const [step, setStep] = useState('meta');
+  const [step, setStep] = useState(STEPS[0].id);
+  const [resumed, setResumed] = useState(false);
   const [form, setForm] = useState(null);
   const [minutes, setMinutes] = useState('');
   const [meetingDate, setMeetingDate] = useState('');
@@ -168,25 +178,42 @@ function BuildFlow({ reportId }) {
   // 定稿后工作台固定停在“完成”页只读；撤回后回到原来所在步骤
   const activeStep = locked ? 'finish' : step;
 
+  function goToStep(nextStep) {
+    if (!report || locked) return;
+    setResumed(false);
+    setStep(nextStep);
+    if (stepStorageKey) {
+      try { localStorage.setItem(stepStorageKey, nextStep); } catch { /* 仍可切换步骤 */ }
+    }
+  }
+
   const { saveState, savedAt, persist, flush } = useMergedAutosave(
     useCallback((patch) => updateReport(reportId, patch), [reportId])
   );
 
   useEffect(() => {
+    let cancelled = false;
     getReport(reportId)
       .then((r) => {
+        if (cancelled) return;
         if (!r) {
           setLoadError('未找到该报告');
           return;
         }
+        const savedStep = readDraftStep(stepStorageKey);
+        setStep(savedStep);
+        setResumed(r.status === 'draft' && savedStep !== STEPS[0].id);
         setReport(r);
         setForm(r.form_data && r.form_data.sections ? r.form_data : buildReportDraft(parseE4Protocol(r.protocol_md || '')));
         setMinutes(r.minutes_text || '');
         setMeetingDate(r.meeting_date || '');
         setReportDate(r.report_date || todayISO());
       })
-      .catch((e) => setLoadError(e.message));
-  }, [reportId]);
+      .catch((e) => {
+        if (!cancelled) setLoadError(e.message);
+      });
+    return () => { cancelled = true; };
+  }, [reportId, stepStorageKey]);
 
   // 表单变化 → 自动保存（合并式：与会议纪要、日期字段共用一个待存区，互不取消）
   useEffect(() => {
@@ -520,6 +547,7 @@ function BuildFlow({ reportId }) {
     try {
       await flush(); // 定稿前先把待存内容落盘
       await updateReport(reportId, { status: 'final' });
+      setResumed(false);
       setReport((r) => ({ ...r, status: 'final' }));
       toast('已标记为最终版，工作台转为只读', { kind: 'success' });
     } catch (e) {
@@ -544,7 +572,7 @@ function BuildFlow({ reportId }) {
   function openPrint() {
     if (missingRequired.length) {
       toast(`请先补全：${missingRequired.join('、')}`, { kind: 'error' });
-      setStep('finish');
+      goToStep('finish');
       return;
     }
     setPrintOpen(true);
@@ -570,6 +598,10 @@ function BuildFlow({ reportId }) {
     );
   }
 
+  const resumeHint = resumed && !locked && (
+    <p className="e4-step-hint" role="status">已回到上次编辑的位置</p>
+  );
+
   return (
     <div className={`e4-page e4-builder ${minutesOpen ? 'is-minutes-open' : ''}`}>
       {/* 吸顶 command bar：返回 + 步骤 + 右侧常驻操作（AI / 纪要 / 保存状态） */}
@@ -587,7 +619,7 @@ function BuildFlow({ reportId }) {
                   key={s.id}
                   className={`e4-step ${activeStep === s.id ? 'active' : ''} ${i < stepIndex ? 'is-done' : ''}`}
                   disabled={locked}
-                  onClick={() => setStep(s.id)}
+                  onClick={() => goToStep(s.id)}
                 >
                   {activeStep === s.id && (
                     <motion.span
@@ -696,14 +728,14 @@ function BuildFlow({ reportId }) {
                 type="button"
                 className="e4-btn-mini e4-ai-gen-btn"
                 disabled={aiGenerating}
-                onClick={() => { setStep('matrix'); handleGenerateMeetingNotes(); }}
+                onClick={() => { goToStep('matrix'); handleGenerateMeetingNotes(); }}
               >
                 {aiGenerating ? 'AI 生成中…' : 'AI 批量预填佐证'}
               </button>
             </div>
           )}
           <div className="e4-step-actions">
-            <button type="button" className="e4-btn-primary" onClick={() => setStep('matrix')}>
+            <button type="button" className="e4-btn-primary" onClick={() => goToStep('matrix')}>
               下一步：核对矩阵
             </button>
           </div>
@@ -720,6 +752,7 @@ function BuildFlow({ reportId }) {
               </button>
             </div>
           </div>
+          {activeStep === 'matrix' && resumeHint}
           <p className="e4-step-hint">
             点击行展开编辑；「综合判断」直接点选状态；已给出协议默认建议，最终结论以你的核实为准。
           </p>
@@ -824,8 +857,8 @@ function BuildFlow({ reportId }) {
           </div>
 
           <div className="e4-step-actions">
-            <button type="button" className="e4-btn-ghost" onClick={() => setStep('meta')}>上一步</button>
-            <button type="button" className="e4-btn-primary" onClick={() => setStep('judgment')}>
+            <button type="button" className="e4-btn-ghost" onClick={() => goToStep('meta')}>上一步</button>
+            <button type="button" className="e4-btn-primary" onClick={() => goToStep('judgment')}>
               下一步：综合判断
             </button>
           </div>
@@ -835,6 +868,7 @@ function BuildFlow({ reportId }) {
       {activeStep === 'judgment' && (
         <div className="e4-step-panel">
           <h2 className="e4-section-title">第 07 页 · 综合判断</h2>
+          {resumeHint}
           <p className="e4-step-hint">
             请从会议纪要中摘选家长与学生的原话；已确认的关键问题按四个维度自动汇总，可修改或移除；
             问题解决方案与下次复盘由你填写。
@@ -961,8 +995,8 @@ function BuildFlow({ reportId }) {
           </div>
 
           <div className="e4-step-actions">
-            <button type="button" className="e4-btn-ghost" onClick={() => setStep('matrix')}>上一步</button>
-            <button type="button" className="e4-btn-primary" onClick={() => setStep('finish')}>
+            <button type="button" className="e4-btn-ghost" onClick={() => goToStep('matrix')}>上一步</button>
+            <button type="button" className="e4-btn-primary" onClick={() => goToStep('finish')}>
               下一步：预览
             </button>
           </div>
@@ -973,6 +1007,7 @@ function BuildFlow({ reportId }) {
       {activeStep === 'finish' && (
         <div className="e4-step-panel">
           <h2 className="e4-section-title">完成并导出</h2>
+          {resumeHint}
           <p className="e4-step-hint">导出前检查以下必填信息；点击任意一项可直接跳回对应步骤补全。</p>
 
           <div className="e4-finish-checks">
@@ -981,7 +1016,7 @@ function BuildFlow({ reportId }) {
                 key={c.label}
                 type="button"
                 className={`e4-finish-check ${c.done ? 'is-done' : 'is-todo'}`}
-                onClick={() => setStep(c.goto)}
+                onClick={() => goToStep(c.goto)}
               >
                 <span className="e4-check-ico">
                   {c.done ? (
@@ -1043,7 +1078,7 @@ function BuildFlow({ reportId }) {
               </>
             ) : (
               <>
-                <button type="button" className="e4-btn-ghost" onClick={() => setStep('judgment')}>返回修改</button>
+                <button type="button" className="e4-btn-ghost" onClick={() => goToStep('judgment')}>返回修改</button>
                 <button type="button" className="e4-btn-ghost" onClick={openPrint}>预览 / 下载 PDF</button>
                 <button type="button" className="e4-btn-primary" disabled={finalizing || missingRequired.length > 0} onClick={markFinal}>
                   {finalizing ? '处理中…' : '标记为最终版'}
@@ -1405,6 +1440,10 @@ function MatrixRow({ row, dim, supplement, open, onToggle, onActive, onChange, o
 
 export default function E4ReportBuilderPage() {
   const { studentId, reportId } = useParams();
-  if (reportId) return <BuildFlow key={reportId} reportId={reportId} />;
-  return <NewFirstFlow studentId={studentId} />;
+  const { profile } = useAuth();
+  if (reportId) {
+    const stepStorageKey = profile?.id ? `yb:e4:report-step:${profile.id}:${reportId}` : null;
+    return <BuildFlow key={stepStorageKey ?? reportId} reportId={reportId} stepStorageKey={stepStorageKey} />;
+  }
+  return <NewFirstFlow studentId={studentId} profile={profile} />;
 }

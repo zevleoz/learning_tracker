@@ -200,7 +200,7 @@ export default function ProfileEditor({
   const form = (
     <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-        <div style={{
+        <div className="profile-initials" style={{
           width: 48, height: 48, borderRadius: '50%',
           background: 'linear-gradient(135deg, var(--brand), #a83338)',
           color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center',

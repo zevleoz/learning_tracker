@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { listE4Students, listLatestReportDates, setE4StudentArchived } from '../../lib/e4Store.js';
 import { filterByScope, meetingCell } from '../../lib/e4Todos.js';
@@ -28,7 +28,7 @@ function IconSearch() {
 
 function IconChevron() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="9 18 15 12 9 6" />
     </svg>
@@ -140,34 +140,57 @@ export default function E4StudentListPage() {
   const [latestReports, setLatestReports] = useState(null); // null = 没取到：不判断「待写报告」
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState({ key: null, dir: 'asc' });
+   const [task, setTask] = useState('all');
+   const [sort, setSort] = useState({ key: null, dir: 'asc' });
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archiveBusyId, setArchiveBusyId] = useState(null);
+  const [archiveStudent, setArchiveStudent] = useState(null);
+  const archiveDialog = useRef(null);
+  const cancelArchiveButton = useRef(null);
+  const searchInput = useRef(null);
 
   function load() {
-    listE4Students()
+    listLatestReportDates().then(setLatestReports).catch(() => setLatestReports(null));
+    return listE4Students()
       .then((rows) => {
         setStudents(rows);
         setError('');
       })
       .catch((err) => setError(err.message));
-    listLatestReportDates().then(setLatestReports).catch(() => setLatestReports(null));
   }
 
   useEffect(() => {
     load();
   }, []);
 
+  useLayoutEffect(() => {
+    const dialog = archiveDialog.current;
+    if (archiveStudent && !dialog.open) {
+      dialog.showModal();
+      cancelArchiveButton.current.focus();
+    }
+  }, [archiveStudent]);
+
   async function toggleArchive(student, archived) {
     setArchiveBusyId(student.id);
     try {
       await setE4StudentArchived(student.id, archived);
       toast(archived ? `已归档 ${student.display_name}` : `已恢复 ${student.display_name}`, { kind: 'success' });
-      load();
+      await load();
+      return true;
     } catch (err) {
       toast(err.message || '操作失败，请重试', { kind: 'error' });
+      return false;
     } finally {
       setArchiveBusyId(null);
+    }
+  }
+
+  async function confirmArchive() {
+    if (archiveBusyId || !archiveStudent) return;
+    if (await toggleArchive(archiveStudent, true)) {
+      archiveDialog.current?.close();
+      searchInput.current?.focus();
     }
   }
 
@@ -194,7 +217,7 @@ export default function E4StudentListPage() {
   const filtered = useMemo(() => {
     if (!students) return [];
     const q = query.trim().toLowerCase();
-    let rows = activeStudents;
+    let rows = task==='all'?activeStudents:activeStudents.filter(s=>meetingCell(s,latestReports!==null).kind===task);
     if (q) {
       rows = rows.filter((s) =>
         [s.display_name, s.grade, s.school, s.y4_student_name]
@@ -210,10 +233,10 @@ export default function E4StudentListPage() {
       });
     }
     return rows;
-  }, [students, activeStudents, query, sort]);
+  }, [students, activeStudents, query, sort, task, latestReports]);
 
   return (
-    <div className="e4-page">
+    <div className="e4-page e4-roster">
       <div className="e4-page-head">
         <div>
           <h1 className="e4-page-title">学生中心</h1>
@@ -228,14 +251,36 @@ export default function E4StudentListPage() {
         </div>
       </div>
 
+      {
+        <div className="agendaBar">
+          {[
+            ['all', '全部'],
+            ['due', '待写报告'],
+            ['today', '今天'],
+            ['none', '待安排'],
+          ].map(([key, label]) => (
+            <button key={key} onClick={() => setTask(key)} aria-pressed={task === key}>
+              {label}
+              <span>
+                {
+                  activeStudents.filter(
+                    (s) => key === 'all' || meetingCell(s, latestReports !== null).kind === key,
+                  ).length
+                }
+              </span>
+            </button>
+          ))}
+        </div>
+      }
       <div className="e4-toolbar">
         <div className="e4-search-wrap">
           <IconSearch />
           <input
+            ref={searchInput}
             className="e4-search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索学生姓名、年级或 Y4 姓名"
+            placeholder="搜索学生、学校、年级或 Y4 姓名"
           />
         </div>
         {students && activeStudents.length > 0 && (
@@ -258,7 +303,7 @@ export default function E4StudentListPage() {
                 <th className="col-y4">Y4 测评</th>
                 <th className="col-tracker">一表人才</th>
                 <th className="col-meeting">下次会议</th>
-                <th className="col-action" aria-label="查看" />
+                <th className="col-action" aria-label="操作" />
               </tr>
             </thead>
             <tbody>
@@ -287,7 +332,20 @@ export default function E4StudentListPage() {
       )}
 
       {students && activeStudents.length > 0 && filtered.length === 0 && (
-        <div className="e4-list-hint">没有匹配的学生</div>
+        <div className="e4-list-hint">
+          没有匹配的学生　
+          {
+            <button
+              className="lineAct"
+              onClick={() => {
+                setTask('all');
+                setQuery('');
+              }}
+            >
+              清除筛选
+            </button>
+          }
+        </div>
       )}
 
       {filtered.length > 0 && (
@@ -306,52 +364,58 @@ export default function E4StudentListPage() {
                 <th className="col-y4">Y4 测评</th>
                 <th className="col-tracker">一表人才</th>
                 <th className="col-meeting">下次会议</th>
-                <th className="col-action" aria-label="查看" />
+                <th className="col-action" aria-label="操作" />
               </tr>
             </thead>
             <tbody>
               {filtered.map((s) => (
-                <tr
-                  key={s.id}
-                  className="e4-table-row"
-                  onClick={() => nav(`/e4/students/${s.id}`)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === 'Enter') nav(`/e4/students/${s.id}`); }}
-                >
+                <tr key={s.id} className="e4-table-row">
                   <td>
                     <div className="e4-table-student">
-                      <span className="e4-student-avatar e4-table-avatar">{s.display_name?.charAt(0) || '?'}</span>
-                      <span className="e4-table-name">{s.display_name}</span>
+                      <span aria-hidden="true" className="e4-student-avatar e4-table-avatar">
+                        {s.display_name?.charAt(0) || '?'}
+                      </span>
+                      <Link className="e4-roster-link" to={`/e4/students/${s.id}`}>
+                        <span className="e4-table-name">{s.display_name}</span>
+                        <IconChevron />
+                      </Link>
                     </div>
                   </td>
                   <td className="e4-table-cell-muted">{s.grade || '—'}</td>
                   <td className="e4-table-cell-muted max-[1180px]:!hidden">{s.school || '—'}</td>
                   <td>
                     {s.y4_report_id ? (
-                      <LinkState linked primary="已关联" secondary={s.y4_student_name ? `${s.y4_student_name} · #${s.y4_report_id}` : `#${s.y4_report_id}`} />
+                      <LinkState
+                        linked
+                        primary="已关联"
+                        secondary={
+                          s.y4_student_name ? `${s.y4_student_name} · #${s.y4_report_id}` : `#${s.y4_report_id}`
+                        }
+                      />
                     ) : (
                       <LinkState />
                     )}
                   </td>
                   <td>
-                    {s.tracker_profile_id
-                      ? <LinkState linked primary={s.tracker?.full_name || '已关联'} />
-                      : <span className="e4-table-cell-muted">—</span>}
+                    {s.tracker_profile_id ? (
+                      <LinkState linked primary={s.tracker?.full_name || '已关联'} />
+                    ) : (
+                      <span className="e4-table-cell-muted">—</span>
+                    )}
                   </td>
-                  <td><MeetingCell cell={meetingCell(s, latestReports !== null)} /></td>
+                  <td>
+                    <MeetingCell cell={meetingCell(s, latestReports !== null)} />
+                  </td>
                   <td className="col-action">
-                    <span className="e4-row-actions">
-                      <button
-                        type="button"
-                        className="e4-btn-mini"
-                        disabled={archiveBusyId === s.id}
-                        onClick={(e) => { e.stopPropagation(); toggleArchive(s, true); }}
-                      >
-                        {archiveBusyId === s.id ? '处理中…' : '归档'}
-                      </button>
-                      <span className="e4-table-chevron"><IconChevron /></span>
-                    </span>
+                    <button
+                      type="button"
+                      className="e4-btn-mini"
+                      aria-label={`归档 ${s.display_name}`}
+                      disabled={archiveBusyId !== null}
+                      onClick={() => setArchiveStudent(s)}
+                    >
+                      归档
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -374,20 +438,16 @@ export default function E4StudentListPage() {
             <ul className="e4-archived-list">
               {archivedStudents.map((s) => (
                 <li key={s.id} className="e4-archived-row">
-                  <button
-                    type="button"
-                    className="e4-archived-name"
-                    onClick={() => nav(`/e4/students/${s.id}`)}
-                  >
+                  <Link className="e4-archived-name" to={`/e4/students/${s.id}`}>
                     {s.display_name}
-                  </button>
+                  </Link>
                   <span className="e4-archived-meta">
                     {s.grade || '—'} · {s.school || '—'}
                   </span>
                   <button
                     type="button"
                     className="e4-btn-mini"
-                    disabled={archiveBusyId === s.id}
+                    disabled={archiveBusyId !== null}
                     onClick={() => toggleArchive(s, false)}
                   >
                     {archiveBusyId === s.id ? '处理中…' : '恢复'}
@@ -398,6 +458,38 @@ export default function E4StudentListPage() {
           )}
         </div>
       )}
+      <dialog
+        ref={archiveDialog}
+        className="e4-roster-dialog"
+        aria-labelledby="e4-roster-archive-title"
+        aria-describedby="e4-roster-archive-description"
+        onClose={() => setArchiveStudent(null)}
+        onCancel={(event) => {
+          if (archiveBusyId) event.preventDefault();
+        }}
+      >
+        <h2 id="e4-roster-archive-title">归档{archiveStudent?.display_name}？</h2>
+        <p id="e4-roster-archive-description">归档后可在已归档学生列表中恢复。</p>
+        <div className="e4-roster-dialog-actions">
+          <button
+            type="button"
+            className="e4-btn-mini"
+            ref={cancelArchiveButton}
+            disabled={archiveBusyId !== null}
+            onClick={() => archiveDialog.current.close()}
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            className="e4-btn-primary"
+            disabled={archiveBusyId !== null}
+            onClick={confirmArchive}
+          >
+            {archiveBusyId ? '处理中…' : '归档'}
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }

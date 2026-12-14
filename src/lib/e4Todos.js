@@ -73,11 +73,21 @@ export function reportActionFor(student) {
         : `/e4/students/${student.id}/new-progress`,
     };
   }
+  if (student?.draft_first_id) {
+    return { label: '填写首次会议记录报告', path: `/e4/reports/${student.draft_first_id}/build` };
+  }
+  const path = `/e4/students/${student?.id}/new-first`;
+  if (!student?.y4_report_id) {
+    return {
+      label: '关联 Y4 报告',
+      reason: '还缺一份 Y4 测评报告。关联后即可开始首次学习力分析报告。',
+      linkRequired: true,
+      path,
+    };
+  }
   return {
     label: '填写首次会议记录报告',
-    path: student?.draft_first_id
-      ? `/e4/reports/${student.draft_first_id}/build`
-      : `/e4/students/${student?.id}/new-first`,
+    path,
   };
 }
 
@@ -166,6 +176,12 @@ export function meetingCell(student, reportsKnown = true) {
 
 export function nextStepFor(student, reports) {
   const list = reports || [];
+  const latest = list.find((r) => r.report_type === 'first' || r.report_type === 'progress');
+  if (reports && student?.next_meeting_type !== 'progress' && isReportDue({ ...student, latest_report_at: latest?.created_at })) {
+    const draft = list.find((r) => r.report_type === 'first' && r.status === 'draft');
+    const action = reportActionFor({ ...student, draft_first_id: draft?.id });
+    return { key: 'first', reason: '首次会议已过，可以填写首次学习力分析报告。', ...action };
+  }
   const first = list.find((r) => r.report_type === 'first');
   if (first) {
     const since = shortMD(first.meeting_date || first.report_date || first.created_at);

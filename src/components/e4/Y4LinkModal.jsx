@@ -7,12 +7,17 @@ import { toast } from '../../lib/toast.js';
 // 手动把 E4 学生关联到 Y4 学生及其某一份报告
 // initialY4Student：档案里已有 Y4 学生（只缺报告）时传入 { id, name }，
 // 打开即进入选报告那一步，不必再搜一遍学生。
-export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4Student = null }) {
-  const [step, setStep] = useState(1);
+export default function Y4LinkModal({
+  open, onClose, onSaved, student,
+  initialY4Student = student.y4_student_id && !student.y4_report_id
+    ? { id: student.y4_student_id, name: student.y4_student_name }
+    : null,
+}) {
+  const [step, setStep] = useState(initialY4Student?.id ? 2 : 1);
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
-  const [chosen, setChosen] = useState(null);
+  const [chosen, setChosen] = useState(initialY4Student);
   const [reports, setReports] = useState([]);
   const [loadingReports, setLoadingReports] = useState(false);
   const [selectedReport, setSelectedReport] = useState(null);
@@ -97,16 +102,17 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
       if (!student.gender && chosen.gender) blankFill.gender = chosen.gender;
       if (!student.grade && chosen.grade) blankFill.grade = chosen.grade;
       if (!student.school && chosen.school) blankFill.school = chosen.school;
-      await updateE4Student(student.id, {
+      const association = {
         y4_student_id: chosen.id,
         y4_report_id: report?.id ?? null,
         y4_student_name: chosen.name,
         y4_report_date: report?.report_date || null,
         ...blankFill,
-      });
+      };
+      await updateE4Student(student.id, association);
       toast(report ? 'Y4 报告已关联' : 'Y4 学生已关联', { kind: 'success' });
-      onSaved?.();
       onClose();
+      onSaved?.(association);
     } catch (err) {
       toast(err.message || '关联失败', { kind: 'error' });
     } finally {
@@ -117,7 +123,7 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
   const filtered = filterY4Students(students, query);
 
   const stepBar = (
-    <div className="e4-modal-steps">
+    <span className="e4-modal-steps">
       <span className={`e4-modal-step ${step === 1 ? 'active' : 'done'}`}>
         <i>1</i>选择 Y4 学生
       </span>
@@ -125,13 +131,13 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
       <span className={`e4-modal-step ${step === 2 ? 'active' : ''}`}>
         <i>2</i>选择报告并确认
       </span>
-    </div>
+    </span>
   );
 
   return (
     <E4Modal
       open={open}
-      onClose={onClose}
+      onClose={saving ? undefined : onClose}
       title="关联 Y4 测评"
       subtitle={stepBar}
       footer={
@@ -203,13 +209,14 @@ export default function Y4LinkModal({ open, onClose, onSaved, student, initialY4
             </div>
           ))}
           {!loadingReports && !error && reports.length === 0 && (
-            <div className="e4-list-hint">该 Y4 学生名下暂无报告。报告生成后可在这里选择。</div>
+            <div className="e4-list-hint" role="status">等待 Y4 测评报告。报告生成后可在这里选择。</div>
           )}
           {!loadingReports && reports.map((r) => (
             <button
               type="button"
               key={r.id}
               className={`e4-y4-item ${selectedReport === r.id ? 'is-selected' : ''}`}
+              aria-pressed={selectedReport === r.id}
               disabled={saving}
               onClick={() => setSelectedReport(r.id)}
             >

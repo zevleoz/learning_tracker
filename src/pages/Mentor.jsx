@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -100,7 +101,8 @@ export default function Mentor() {
   const [sessionsTruncated, setSessionsTruncated] = useState(false); // 命中 2000 条上限时提示
   const [busy, setBusy] = useState(false);
   const [deployCheck, setDeployCheck] = useState({ ok: true, message: '' });
-  const [searchQuery, setSearchQuery] = useState('');
+   const [activity, setActivity] = useState('all');
+   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterSchool, setFilterSchool] = useState('all');
   const [filterConsultant, setFilterConsultant] = useState('all'); // 顾问筛选：'all' | consultantKey
@@ -969,10 +971,28 @@ export default function Mentor() {
   const studentById = useMemo(() => Object.fromEntries(students.map((s) => [s.id, s])), [students]);
 
   // 组内排序：已连接在前 → 首月在前 → 没填天数多的在前 → 原顺序
-  const displayGroups = useMemo(
-    () => visibleGroups.map((g) => ({ ...g, students: sortGroupStudents(g.students, (id) => infoById[id]) })),
-    [visibleGroups, infoById],
-  );
+  const matchesActivity = (s, key) => {
+    const info = infoById[s.id];
+    return (
+      key === 'all' ||
+      (info?.connected &&
+        (key === 'first' ? info.isNew : key === 'attention' ? info.attention : info.pending > 0))
+    );
+  };
+ const visibleRoster = visibleGroups.flatMap((g) => g.students);
+ const displayGroups = useMemo(
+   () =>
+     visibleGroups
+       .map((g) => ({
+         ...g,
+         students: sortGroupStudents(
+           g.students.filter((s) => matchesActivity(s, activity)),
+           (id) => infoById[id],
+         ),
+       }))
+       .filter((g) => g.students.length),
+   [visibleGroups, infoById, activity],
+ );
 
   // 键盘 J/K 的顺序：按页面上从上到下的学生（折叠的分组不参与）
   const orderedIds = useMemo(
@@ -1018,10 +1038,7 @@ export default function Mentor() {
     activeMutes, hide: hideStudent, snooze: snoozeStudent, restore: restoreStudent,
   } = useMutes({ supabase, userId: user?.id, todayIso });
 
-  const openDrafts = useMemo(
-    () => dr.drafts.filter((d) => d.status === 'draft' && !activeMutes[d.student_id]),
-    [dr.drafts, activeMutes],
-  );
+
 
   // 一位学生今天最终落在「今天的消息」里的那一条：待发优先，其次今天处理过的
   const draftByStudent = useMemo(() => {
@@ -1062,9 +1079,12 @@ export default function Mentor() {
   }, [draftStudentIds, studentById, connections, infoById, draftByStudent, todayIso, filterConsultant, searchQuery, teacherNames]);
 
   // 今天 tab 的抬头数字：几条表扬、几条提醒、今天已经发了多少
+  const visibleIds = new Set(todayRows.map((r) => r.id));
+  const visibleDrafts = dr.drafts.filter((d) => visibleIds.has(d.student_id) && !activeMutes[d.student_id]);
+  const openDrafts = visibleDrafts.filter((d) => d.status === 'draft');
   const praiseCount = openDrafts.filter((d) => d.kind !== 'nudge' && !(d.kind === 'weekly' && d.meta?.nudge)).length;
   const reminderCount = openDrafts.length - praiseCount;
-  const sentTodayCount = dr.drafts.filter((d) => d.status === 'sent' && !activeMutes[d.student_id]).length;
+  const sentTodayCount = visibleDrafts.filter((d) => d.status === 'sent' && !activeMutes[d.student_id]).length;
 
   /** 「今天的消息」列：滚动到对应卡片，闪一下引起注意（不跳页） */
   function jumpToDraft(studentId) {
@@ -1161,7 +1181,7 @@ export default function Mentor() {
   if (!isMobile) {
     return (
       <>
-      <MentorLayout activeView={activeView} onViewChange={setActiveView}>
+      <MentorLayout activeView={tab==="today"?"today":activeView} counts={{students:students.length,today:dr.status==="loading"||dr.status==="error"||dr.status==="unavailable"?null:openDrafts.length}} onViewChange={v=>v==="today"||v==="students"?goTab(v==="today"?"today":"all"):setActiveView(v)}>
         <div className="mentor-desktop-content">
           {!deployCheck.ok && (
             <motion.div 
@@ -1182,48 +1202,18 @@ export default function Mentor() {
               animate={{ opacity: 1 }}
               transition={{ duration: 0.3 }}
             >
-              {/* 页内标签：今天 / 全部学生；右侧是共用的顾问筛选和搜索 */}
+              {tab === 'today' && (
+                <div className="rosterHead schoolHead">
+                  <button className="lineAct" onClick={() => document.querySelector('.md-board')?.scrollIntoView({behavior:'smooth'})}>
+                    查看本周填写 ↓
+                  </button>
+                </div>
+              )}
               <div style={{
                 display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap',
                 borderBottom: '1px solid rgba(15, 23, 42, 0.08)', marginBottom: 16,
               }}>
-                <div role="tablist" aria-label="学生管理标签" style={{ display: 'flex', gap: 2 }}>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'all'}
-                    onClick={() => goTab('all')}
-                    style={{
-                      ...TAB_BTN,
-                      fontWeight: tab === 'all' ? 600 : 500,
-                      color: tab === 'all' ? '#1C1C1E' : '#6E6E73',
-                      borderBottom: tab === 'all' ? '2px solid #1C1C1E' : '2px solid transparent',
-                      marginBottom: -1,
-                    }}
-                  >
-                    全部学生
-                    <span style={{ marginLeft: 5, fontSize: 12, color: '#6E6E73' }}>{students.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'today'}
-                    onClick={() => goTab('today')}
-                    style={{
-                      ...TAB_BTN,
-                      fontWeight: tab === 'today' ? 600 : 500,
-                      color: tab === 'today' ? '#1C1C1E' : '#6E6E73',
-                      borderBottom: tab === 'today' ? '2px solid #1C1C1E' : '2px solid transparent',
-                      marginBottom: -1,
-                    }}
-                  >
-                    今天
-                    {openDrafts.length > 0 && (
-                      <span style={{ marginLeft: 5, fontSize: 12, color: '#6E6E73' }}>{openDrafts.length}</span>
-                    )}
-                  </button>
-                </div>
-                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingBottom: 8 }}>
+                <h1 className="mentorPageLabel">{tab==="today"?"今天":"全部学生"}{tab==="today"&&<small>{todayDateLine}</small>}</h1><div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingBottom: 8 }}>
                   <label className="mt-sel">
                     <span>顾问</span>
                     <select value={filterConsultant} onChange={(e) => setFilterConsultant(e.target.value)}>
@@ -1253,26 +1243,27 @@ export default function Mentor() {
 
               {tab === 'today' ? (
                 <>
-                  <header style={{ margin: '8px 2px 20px' }}>
+                  <header className={openDrafts.length?"normalOnly":""} style={{ margin: '8px 2px 20px' }}>
                     <div style={{ fontSize: 12, color: '#6E6E73' }}>{todayDateLine}</div>
                     <h1 style={{ fontSize: 20, fontWeight: 600, color: '#1C1C1E', margin: '4px 0 5px' }}>
                       {dr.status === 'loading'
                         ? '正在加载今天的消息…'
                         : openDrafts.length > 0
                           ? `今天有 ${openDrafts.length} 条消息要发`
-                          : '今天的消息都处理完了'}
+                          : dr.status==='error'||dr.status==='unavailable'?'消息暂时无法读取':searchQuery||filterConsultant!=='all'?'当前范围没有待发消息':'今天的消息都处理完了'}
                     </h1>
                     <p style={{ fontSize: 12.5, color: '#48484A', lineHeight: 1.6, margin: 0 }}>
                       {dr.status === 'loading'
                         ? '稍等，正在整理学生昨天的记录。'
                         : openDrafts.length > 0
                           ? `${praiseCount} 条表扬，${reminderCount} 条提醒。都是根据学生自己的记录写的，复制后去微信发，看着不对就改一下。`
-                          : `今天发了 ${sentTodayCount} 条。下面是这周的填写情况。`}
+                          : `已发 ${sentTodayCount} 条。下面是这周的填写情况。`}
                     </p>
                   </header>
 
-                  <MessageQueue
-                    drafts={dr.drafts}
+                  {dr.status==="error" && <button onClick={dr.reload}>重新加载消息</button>}{openDrafts.length>0&&<div className="messageIndex"><b>{praiseCount} 条表扬 · {reminderCount} 条提醒</b>{openDrafts.map(d=><button key={d.id} onClick={()=>jumpToDraft(d.student_id)}>{personOf(d.student_id).name}</button>)}</div>}
+ <MessageQueue
+                    drafts={visibleDrafts}
                     persons={personOf}
                     dr={dr}
                     todayIso={todayIso}
@@ -1305,7 +1296,8 @@ export default function Mentor() {
                 </>
               ) : (
                 <>
-                  <div className="mt-filterbar">
+                  {<div className="agendaBar">{[['all','当前名单'],['attention','需要关注'],['first','首月学生'],['pending','实测待补']].map(([key,label])=><button key={key} aria-pressed={activity===key} onClick={()=>setActivity(key)}>{label}<span>{visibleRoster.filter(s=>matchesActivity(s,key)).length}</span></button>)}</div>}
+ <div className="mt-filterbar">
                     <label className="mt-sel">
                       <span>学校</span>
                       <select value={filterSchool} onChange={(e) => setFilterSchool(e.target.value)}>
@@ -1368,7 +1360,7 @@ export default function Mentor() {
                     未找到匹配的学生
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--mentor-color-text-tertiary)', marginTop: 4 }}>
-                    调整搜索关键词或筛选条件后重试
+                    调整搜索关键词或筛选条件后重试 {<button className="lineAct" onClick={()=>{setActivity("all");setFilterSchool("all");setFilterStatus("all");setFilterConsultant("all");setSearchQuery("")}}>清除全部筛选</button>}
                   </div>
                 </div>
               )}
@@ -1392,7 +1384,7 @@ export default function Mentor() {
               transition={{ duration: 0.3 }}
             >
               {/* Student selector */}
-              <div className="mentor-analytics-picker" style={{
+              {<div className="rosterHead"><div><div className="dateLine">{activeView==='analytics'?'数据分析':'课表'}</div><h1>{picked?.full_name||'选择学生'}</h1></div>{picked&&<button className="lineAct" onClick={()=>setActiveView(activeView==='analytics'?'syllabus':'analytics')}>{activeView==='analytics'?'查看课表':'查看分析'} ↗</button>}</div>}<div className="mentor-analytics-picker" style={{
                 display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24,
                 padding: '12px 16px', borderRadius: 12,
                 background: 'var(--mentor-color-surface)',
@@ -1613,7 +1605,7 @@ export default function Mentor() {
               transition={{ duration: 0.3 }}
             >
               {/* 学生选择器 */}
-              <div className="mentor-analytics-picker" style={{
+              {<div className="rosterHead"><div><div className="dateLine">{activeView==='analytics'?'数据分析':'课表'}</div><h1>{picked?.full_name||'选择学生'}</h1></div>{picked&&<button className="lineAct" onClick={()=>setActiveView(activeView==='analytics'?'syllabus':'analytics')}>{activeView==='analytics'?'查看课表':'查看分析'} ↗</button>}</div>}<div className="mentor-analytics-picker" style={{
                 display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24,
                 padding: '12px 16px', borderRadius: 12,
                 background: 'var(--mentor-color-surface)',
@@ -1844,7 +1836,12 @@ export default function Mentor() {
           <div
             role="tablist"
             aria-label="学生管理标签"
-            style={{ display: 'flex', gap: 2, borderBottom: '1px solid rgba(15, 23, 42, 0.08)', marginBottom: 12 }}
+            style={{
+              display: 'flex',
+              gap: 2,
+              borderBottom: '1px solid rgba(15, 23, 42, 0.08)',
+              marginBottom: 12,
+            }}
           >
             <button
               type="button"
@@ -1898,8 +1895,12 @@ export default function Mentor() {
               onChange={(e) => setFilterConsultant(e.target.value)}
               aria-label="顾问"
               style={{
-                padding: '7px 10px', borderRadius: 8, border: '1px solid rgba(15, 23, 42, 0.1)',
-                background: '#fff', fontSize: 13, color: '#1C1C1E',
+                padding: '7px 10px',
+                borderRadius: 8,
+                border: '1px solid rgba(15, 23, 42, 0.1)',
+                background: '#fff',
+                fontSize: 13,
+                color: '#1C1C1E',
               }}
             >
               <option value="all">全部顾问</option>
@@ -1920,19 +1921,24 @@ export default function Mentor() {
                     ? '正在加载今天的消息…'
                     : openDrafts.length > 0
                       ? `今天有 ${openDrafts.length} 条消息要发`
-                      : '今天的消息都处理完了'}
+                      : dr.status === 'error' || dr.status === 'unavailable'
+                        ? '消息暂时无法读取'
+                        : searchQuery || filterConsultant !== 'all'
+                          ? '当前范围没有待发消息'
+                          : '今天的消息都处理完了'}
                 </h1>
                 <p style={{ fontSize: 13, color: '#48484A', lineHeight: 1.65, margin: 0 }}>
                   {dr.status === 'loading'
                     ? '稍等，正在整理学生昨天的记录。'
                     : openDrafts.length > 0
                       ? `${praiseCount} 条表扬，${reminderCount} 条提醒。复制后去微信发，看着不对就改一下。`
-                      : `今天发了 ${sentTodayCount} 条。下面是这周的填写情况。`}
+                      : `已发 ${sentTodayCount} 条。下面是这周的填写情况。`}
                 </p>
               </header>
 
+              {dr.status === 'error' && <button onClick={dr.reload}>重新加载消息</button>}
               <MessageQueue
-                drafts={dr.drafts}
+                drafts={visibleDrafts}
                 persons={personOf}
                 dr={dr}
                 todayIso={todayIso}
@@ -1953,10 +1959,18 @@ export default function Mentor() {
               />
               <a
                 href="/mentor"
-                onClick={(e) => { e.preventDefault(); goTab('all'); }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  goTab('all');
+                }}
                 style={{
-                  display: 'inline-block', marginTop: 14, fontSize: 13, color: '#6E6E73',
-                  textDecoration: 'underline', textDecorationColor: '#C7C7CC', textUnderlineOffset: 3,
+                  display: 'inline-block',
+                  marginTop: 14,
+                  fontSize: 13,
+                  color: '#6E6E73',
+                  textDecoration: 'underline',
+                  textDecorationColor: '#C7C7CC',
+                  textUnderlineOffset: 3,
                 }}
               >
                 邀请学生、看未连接的学生 → 全部学生
@@ -1964,226 +1978,246 @@ export default function Mentor() {
             </>
           ) : (
             <>
-          <section className="m-filter-bar">
-            <div className="m-filter-chips">
-              {[
-                { k: 'all', label: '全部' },
-                { k: 'connected', label: '已连接' },
-                { k: 'invited', label: '邀请中' },
-                { k: 'rejected', label: '已拒绝' },
-                { k: 'uninvited', label: '未邀请' },
-              ].map((f) => (
-                <button
-                  key={f.k}
-                  onClick={() => setFilterStatus(f.k)}
-                  className={`m-filter-chip ${filterStatus === f.k ? 'm-filter-chip-active' : ''}`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            {schools.length > 0 && (
-              <div className="m-filter-chips">
-                <span className="m-filter-label">学校：</span>
-                <button
-                  onClick={() => setFilterSchool('all')}
-                  className={`m-filter-chip ${filterSchool === 'all' ? 'm-filter-chip-active' : ''}`}
-                >
-                  全部学校
-                </button>
-                {schools.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setFilterSchool(s)}
-                    className={`m-filter-chip ${filterSchool === s ? 'm-filter-chip-active' : ''}`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <div className="m-student-list">
-            {consultantGroups.map((group) => (
-              <div className="m-consultant-group" key={consultantKey(group.consultant)}>
-                {showConsultantHeadings && (
-                  <div className="m-consultant-heading">
-                    <span className="m-consultant-dot" style={{ background: consultantColor(group.consultant) }} />
-                    <span className="m-consultant-name">{group.consultant || '未分配'}</span>
-                    <span className="m-consultant-count">{group.students.length}</span>
+              <section className="m-filter-bar">
+                <div className="m-filter-chips">
+                  {[
+                    { k: 'all', label: '全部' },
+                    { k: 'connected', label: '已连接' },
+                    { k: 'invited', label: '邀请中' },
+                    { k: 'rejected', label: '已拒绝' },
+                    { k: 'uninvited', label: '未邀请' },
+                  ].map((f) => (
+                    <button
+                      key={f.k}
+                      onClick={() => setFilterStatus(f.k)}
+                      className={`m-filter-chip ${filterStatus === f.k ? 'm-filter-chip-active' : ''}`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                {schools.length > 0 && (
+                  <div className="m-filter-chips">
+                    <span className="m-filter-label">学校：</span>
+                    <button
+                      onClick={() => setFilterSchool('all')}
+                      className={`m-filter-chip ${filterSchool === 'all' ? 'm-filter-chip-active' : ''}`}
+                    >
+                      全部学校
+                    </button>
+                    {schools.map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => setFilterSchool(s)}
+                        className={`m-filter-chip ${filterSchool === s ? 'm-filter-chip-active' : ''}`}
+                      >
+                        {s}
+                      </button>
+                    ))}
                   </div>
                 )}
-                {group.students.map((s) => {
-                  const conn = connections[s.id];
-                  const status = conn?.status ?? -1;
-                  return (
-                <motion.div
-                  key={s.id}
-                  className="glass m-student-card"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3 }}
-                >
-                  <div
-                    className="m-student-card__header"
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => openStudentById(s.id)}
-                  >
-                    <div className="m-student-card__avatar">
-                      {(s.full_name || '?').charAt(0).toUpperCase()}
-                    </div>
-                    <div className="m-student-card__info">
-                      <div className="m-student-card__name">
-                        <StudentLink id={s.id} onOpen={openStudentById}>{s.full_name || '(未命名)'}</StudentLink>
+              </section>
+
+              <div className="m-student-list">
+                {consultantGroups.map((group) => (
+                  <div className="m-consultant-group" key={consultantKey(group.consultant)}>
+                    {showConsultantHeadings && (
+                      <div className="m-consultant-heading">
+                        <span
+                          className="m-consultant-dot"
+                          style={{ background: consultantColor(group.consultant) }}
+                        />
+                        <span className="m-consultant-name">{group.consultant || '未分配'}</span>
+                        <span className="m-consultant-count">{group.students.length}</span>
                       </div>
-                      <div className="m-student-card__meta">
-                        {s.school_name || '未设置学校'} · {s.created_at ? toLocalDateStr(new Date(s.created_at)) : ''}
-                      </div>
-                      {infoOf(s.id).connected && (
-                        <div className="m-fill">
-                          <StageTag info={infoOf(s.id)} />
-                          <AttentionText info={infoOf(s.id)} />
-                          <FillStrip summary={infoOf(s.id).summary} />
-                        </div>
-                      )}
-                      {/* 首月学生的「昨天」说明已经覆盖了没填，不再重复「N 天未填写」 */}
-                      {!infoOf(s.id).isNew && classStats.inactiveByStudent?.[s.id] && (
-                        <div className="m-inactive">
-                          <span className="m-inactive-dot" />
-                          {formatInactivity(classStats.inactiveByStudent[s.id])}
-                        </div>
-                      )}
-                    </div>
-                    <span className={`m-status-pill m-status-pill--${status === 1 ? 'connected' : status === 0 ? 'invited' : status === 2 ? 'rejected' : 'uninvited'}`}>
-                      {status === 1 ? '已连接' : status === 0 ? '邀请中' : status === 2 ? '已拒绝' : '未邀请'}
-                    </span>
+                    )}
+                    {group.students.map((s) => {
+                      const conn = connections[s.id];
+                      const status = conn?.status ?? -1;
+                      return (
+                        <motion.div
+                          key={s.id}
+                          className="glass m-student-card"
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.3 }}
+                        >
+                          <div
+                            className="m-student-card__header"
+                            style={{ cursor: 'pointer' }}
+                            onClick={() => openStudentById(s.id)}
+                          >
+                            <div className="m-student-card__avatar">
+                              {(s.full_name || '?').charAt(0).toUpperCase()}
+                            </div>
+                            <div className="m-student-card__info">
+                              <div className="m-student-card__name">
+                                <StudentLink id={s.id} onOpen={openStudentById}>
+                                  {s.full_name || '(未命名)'}
+                                </StudentLink>
+                              </div>
+                              <div className="m-student-card__meta">
+                                {s.school_name || '未设置学校'} ·{' '}
+                                {s.created_at ? toLocalDateStr(new Date(s.created_at)) : ''}
+                              </div>
+                              {infoOf(s.id).connected && (
+                                <div className="m-fill">
+                                  <StageTag info={infoOf(s.id)} />
+                                  <AttentionText info={infoOf(s.id)} />
+                                  <FillStrip summary={infoOf(s.id).summary} />
+                                </div>
+                              )}
+                              {/* 首月学生的「昨天」说明已经覆盖了没填，不再重复「N 天未填写」 */}
+                              {!infoOf(s.id).isNew && classStats.inactiveByStudent?.[s.id] && (
+                                <div className="m-inactive">
+                                  <span className="m-inactive-dot" />
+                                  {formatInactivity(classStats.inactiveByStudent[s.id])}
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              className={`m-status-pill m-status-pill--${status === 1 ? 'connected' : status === 0 ? 'invited' : status === 2 ? 'rejected' : 'uninvited'}`}
+                            >
+                              {status === 1
+                                ? '已连接'
+                                : status === 0
+                                  ? '邀请中'
+                                  : status === 2
+                                    ? '已拒绝'
+                                    : '未邀请'}
+                            </span>
+                          </div>
+
+                          <div className="m-student-card__actions">
+                            {isAdmin && (
+                              <button
+                                className="m-action-btn m-action-btn--primary"
+                                onClick={() => openStudentById(s.id)}
+                              >
+                                查看数据
+                              </button>
+                            )}
+                            {!isAdmin && status === 1 && (
+                              <>
+                                <button
+                                  className="m-action-btn m-action-btn--primary"
+                                  onClick={() => openStudentById(s.id)}
+                                >
+                                  查看数据
+                                </button>
+                                <button
+                                  className="m-action-btn m-action-btn--danger"
+                                  onClick={() => disconnectStudent(s.id)}
+                                >
+                                  断开
+                                </button>
+                              </>
+                            )}
+                            {!isAdmin && status === 0 && (
+                              <>
+                                <button className="m-action-btn" onClick={() => withdrawInvite(s.id)}>
+                                  撤回邀请
+                                </button>
+                                <button
+                                  className="m-action-btn m-action-btn--primary"
+                                  onClick={() => sendInvite(s.id)}
+                                >
+                                  重发
+                                </button>
+                              </>
+                            )}
+                            {!isAdmin && status === 2 && (
+                              <button
+                                className="m-action-btn m-action-btn--primary"
+                                onClick={() => sendInvite(s.id)}
+                              >
+                                再次邀请
+                              </button>
+                            )}
+                            {!isAdmin && status === -1 && (
+                              <button
+                                className="m-action-btn m-action-btn--primary"
+                                onClick={() => sendInvite(s.id)}
+                              >
+                                发送邀请
+                              </button>
+                            )}
+                            <button
+                              className="m-action-btn m-action-btn--ghost"
+                              onClick={() => {
+                                setEditingSchoolId(s.id);
+                                setEditingSchoolValue(s.school_name || '');
+                              }}
+                            >
+                              编辑学校
+                            </button>
+                          </div>
+
+                          {editingSchoolId === s.id && (
+                            <motion.div
+                              className="m-school-edit"
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                            >
+                              <input
+                                type="text"
+                                placeholder="输入学校名称"
+                                value={editingSchoolValue}
+                                onChange={(e) => setEditingSchoolValue(e.target.value)}
+                                className="m-school-input"
+                              />
+                              <div className="m-school-edit__actions">
+                                <button
+                                  className="m-action-btn"
+                                  onClick={() => {
+                                    setEditingSchoolId(null);
+                                    setEditingSchoolValue('');
+                                  }}
+                                >
+                                  取消
+                                </button>
+                                <button
+                                  className="m-action-btn m-action-btn--primary"
+                                  onClick={() => {
+                                    saveSchoolName(s.id, editingSchoolValue);
+                                    setEditingSchoolId(null);
+                                  }}
+                                >
+                                  保存
+                                </button>
+                              </div>
+                            </motion.div>
+                          )}
+
+                          {!isAdmin && status === -1 && editingSchoolId !== s.id && (
+                            <div className="m-invite-form">
+                              <textarea
+                                placeholder="邀请备注（选填）"
+                                value={inviteNotes[s.id] || ''}
+                                onChange={(e) => setInviteNotes({ ...inviteNotes, [s.id]: e.target.value })}
+                                className="m-invite-note"
+                                rows={2}
+                              />
+                              <button
+                                className="m-action-btn m-action-btn--primary"
+                                onClick={() => sendInvite(s.id)}
+                              >
+                                发送邀请
+                              </button>
+                            </div>
+                          )}
+                        </motion.div>
+                      );
+                    })}
                   </div>
-
-                  <div className="m-student-card__actions">
-                    {isAdmin && (
-                      <button
-                        className="m-action-btn m-action-btn--primary"
-                        onClick={() => openStudentById(s.id)}
-                      >
-                        查看数据
-                      </button>
-                    )}
-                    {!isAdmin && status === 1 && (
-                      <>
-                        <button
-                          className="m-action-btn m-action-btn--primary"
-                          onClick={() => openStudentById(s.id)}
-                        >
-                          查看数据
-                        </button>
-                        <button
-                          className="m-action-btn m-action-btn--danger"
-                          onClick={() => disconnectStudent(s.id)}
-                        >
-                          断开
-                        </button>
-                      </>
-                    )}
-                    {!isAdmin && status === 0 && (
-                      <>
-                        <button className="m-action-btn" onClick={() => withdrawInvite(s.id)}>
-                          撤回邀请
-                        </button>
-                        <button
-                          className="m-action-btn m-action-btn--primary"
-                          onClick={() => sendInvite(s.id)}
-                        >
-                          重发
-                        </button>
-                      </>
-                    )}
-                    {!isAdmin && status === 2 && (
-                      <button
-                        className="m-action-btn m-action-btn--primary"
-                        onClick={() => sendInvite(s.id)}
-                      >
-                        再次邀请
-                      </button>
-                    )}
-                    {!isAdmin && status === -1 && (
-                      <button
-                        className="m-action-btn m-action-btn--primary"
-                        onClick={() => sendInvite(s.id)}
-                      >
-                        发送邀请
-                      </button>
-                    )}
-                    <button
-                      className="m-action-btn m-action-btn--ghost"
-                      onClick={() => {
-                        setEditingSchoolId(s.id);
-                        setEditingSchoolValue(s.school_name || '');
-                      }}
-                    >
-                      编辑学校
-                    </button>
+                ))}
+                {filteredStudents.length === 0 && (
+                  <div className="m-empty-state">
+                    <div className="m-empty-state__text">暂无学生</div>
                   </div>
-
-                  {editingSchoolId === s.id && (
-                    <motion.div
-                      className="m-school-edit"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                    >
-                      <input
-                        type="text"
-                        placeholder="输入学校名称"
-                        value={editingSchoolValue}
-                        onChange={(e) => setEditingSchoolValue(e.target.value)}
-                        className="m-school-input"
-                      />
-                      <div className="m-school-edit__actions">
-                        <button
-                          className="m-action-btn"
-                          onClick={() => { setEditingSchoolId(null); setEditingSchoolValue(''); }}
-                        >
-                          取消
-                        </button>
-                        <button
-                          className="m-action-btn m-action-btn--primary"
-                          onClick={() => { saveSchoolName(s.id, editingSchoolValue); setEditingSchoolId(null); }}
-                        >
-                          保存
-                        </button>
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {!isAdmin && status === -1 && editingSchoolId !== s.id && (
-                    <div className="m-invite-form">
-                      <textarea
-                        placeholder="邀请备注（选填）"
-                        value={inviteNotes[s.id] || ''}
-                        onChange={(e) => setInviteNotes({ ...inviteNotes, [s.id]: e.target.value })}
-                        className="m-invite-note"
-                        rows={2}
-                      />
-                      <button
-                        className="m-action-btn m-action-btn--primary"
-                        onClick={() => sendInvite(s.id)}
-                      >
-                        发送邀请
-                      </button>
-                    </div>
-                  )}
-                </motion.div>
-                  );
-                })}
+                )}
               </div>
-            ))}
-            {filteredStudents.length === 0 && (
-              <div className="m-empty-state">
-                <div className="m-empty-state__text">暂无学生</div>
-              </div>
-            )}
-          </div>
             </>
           )}
         </div>
@@ -2196,14 +2230,17 @@ export default function Mentor() {
                 value={picked?.id || ''}
                 onChange={(e) => pickStudent(e.target.value)}
                 style={{
-                  flex: 1, padding: '6px 10px', borderRadius: 6,
+                  flex: 1,
+                  padding: '6px 10px',
+                  borderRadius: 6,
                   border: '1px solid var(--mentor-color-border)',
                   background: 'var(--mentor-color-surface-secondary)',
-                  fontSize: 12, color: 'var(--mentor-color-text-primary)',
+                  fontSize: 12,
+                  color: 'var(--mentor-color-text-primary)',
                 }}
               >
                 <option value="">— 请选择 —</option>
-                {students.map(s => {
+                {students.map((s) => {
                   const conn = connections[s.id];
                   const status = conn?.status ?? -1;
                   if (!isAdmin && status !== 1) return null;
@@ -2249,25 +2286,34 @@ export default function Mentor() {
       ) : activeView === 'syllabus' ? (
         <div className="m-mentor-content">
           {/* 学生选择器 */}
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16,
-            padding: '10px 14px', borderRadius: 12,
-            background: '#fff', border: '1px solid rgba(15,23,42,0.06)',
-          }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: '#475569', flexShrink: 0 }}>
-              学生
-            </span>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              marginBottom: 16,
+              padding: '10px 14px',
+              borderRadius: 12,
+              background: '#fff',
+              border: '1px solid rgba(15,23,42,0.06)',
+            }}
+          >
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#475569', flexShrink: 0 }}>学生</span>
             <select
               value={picked?.id || ''}
               onChange={(e) => pickStudent(e.target.value)}
               style={{
-                flex: 1, padding: '6px 10px', borderRadius: 8,
-                border: '1px solid #e2e8f0', background: '#fff',
-                fontSize: 13, color: '#0f172a',
+                flex: 1,
+                padding: '6px 10px',
+                borderRadius: 8,
+                border: '1px solid #e2e8f0',
+                background: '#fff',
+                fontSize: 13,
+                color: '#0f172a',
               }}
             >
               <option value="">— 请选择 —</option>
-              {students.map(s => {
+              {students.map((s) => {
                 const conn = connections[s.id];
                 const status = conn?.status ?? -1;
                 if (!isAdmin && status !== 1) return null;
@@ -2282,64 +2328,103 @@ export default function Mentor() {
 
           {picked ? (
             syllabusLoading ? (
-              <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8', fontSize: 13 }}>
-                加载中…
-              </div>
+              <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8', fontSize: 13 }}>加载中…</div>
             ) : syllabusCourses.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {syllabusCourses.map(course => (
-                  <div key={course.id} style={{
-                    background: '#fff', borderRadius: 14,
-                    border: '1px solid rgba(15,23,42,0.06)', overflow: 'hidden',
-                  }}>
-                    <div style={{
-                      padding: '14px 16px',
-                      borderBottom: '1px solid #f1f5f9',
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    }}>
+                {syllabusCourses.map((course) => (
+                  <div
+                    key={course.id}
+                    style={{
+                      background: '#fff',
+                      borderRadius: 14,
+                      border: '1px solid rgba(15,23,42,0.06)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: '14px 16px',
+                        borderBottom: '1px solid #f1f5f9',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
-                          {course.name}
-                        </div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{course.name}</div>
                         <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
                           {course.subject || '未分类'}
                         </div>
                       </div>
-                      <span style={{
-                        fontSize: 11, color: '#94a3b8',
-                        background: '#f8fafc', padding: '3px 8px', borderRadius: 6,
-                      }}>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          color: '#94a3b8',
+                          background: '#f8fafc',
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                        }}
+                      >
                         {(course.chapters || []).length} 章
                       </span>
                     </div>
                     <div style={{ padding: '6px 16px 12px' }}>
                       {(course.chapters || []).length === 0 ? (
-                        <div style={{ fontSize: 12, color: '#94a3b8', padding: '6px 0' }}>
-                          暂无章节
-                        </div>
+                        <div style={{ fontSize: 12, color: '#94a3b8', padding: '6px 0' }}>暂无章节</div>
                       ) : (
                         course.chapters.map((ch, chi) => (
                           <div key={ch.id} style={{ marginBottom: 8 }}>
-                            <div style={{
-                              fontSize: 13, fontWeight: 600, color: '#0f172a',
-                              padding: '5px 0', display: 'flex', alignItems: 'center', gap: 6,
-                            }}>
-                              <span style={{
-                                width: 18, height: 18, borderRadius: 5,
-                                background: '#f1f5f9',
-                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                fontSize: 10, fontWeight: 700, color: '#64748b', flexShrink: 0,
-                              }}>{chi + 1}</span>
+                            <div
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 600,
+                                color: '#0f172a',
+                                padding: '5px 0',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: 18,
+                                  height: 18,
+                                  borderRadius: 5,
+                                  background: '#f1f5f9',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  color: '#64748b',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {chi + 1}
+                              </span>
                               {ch.name}
                             </div>
                             {ch.units && ch.units.length > 0 && (
                               <div style={{ paddingLeft: 24, paddingBottom: 2 }}>
-                                {ch.units.map(u => (
-                                  <div key={u.id} style={{
-                                    display: 'flex', alignItems: 'center', gap: 6,
-                                    padding: '2px 0',
-                                  }}>
-                                    <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#cbd5e1', flexShrink: 0 }} />
+                                {ch.units.map((u) => (
+                                  <div
+                                    key={u.id}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      padding: '2px 0',
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        width: 4,
+                                        height: 4,
+                                        borderRadius: '50%',
+                                        background: '#cbd5e1',
+                                        flexShrink: 0,
+                                      }}
+                                    />
                                     <span style={{ fontSize: 12, color: '#64748b' }}>{u.name}</span>
                                   </div>
                                 ))}
@@ -2366,11 +2451,7 @@ export default function Mentor() {
       ) : activeView === 'settings' ? (
         <div className="m-mentor-content">
           <section className="glass" style={{ padding: 20 }}>
-            <ProfileEditor
-              mode="inline"
-              forceSchool={false}
-              onSaved={() => loadData(user.id)}
-            />
+            <ProfileEditor mode="inline" forceSchool={false} onSaved={() => loadData(user.id)} />
           </section>
         </div>
       ) : null}

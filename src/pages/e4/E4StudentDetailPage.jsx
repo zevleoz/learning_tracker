@@ -53,10 +53,10 @@ export default function E4StudentDetailPage() {
   const { studentId } = useParams();
   const nav = useNavigate();
   const [student, setStudent] = useState(null);
-  const [reports, setReports] = useState([]);
+  const [reports, setReports] = useState(null);
   const [error, setError] = useState('');
   const [editOpen, setEditOpen] = useState(false);
-  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkMode, setLinkMode] = useState(null);
   const [ctxMenu, setCtxMenu] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -84,9 +84,10 @@ export default function E4StudentDetailPage() {
   }
 
   const load = useCallback(() => {
-    getE4Student(studentId)
-      .then((s) => {
+    Promise.all([getE4Student(studentId), listReportsForStudent(studentId).catch(() => null)])
+      .then(([s, rows]) => {
         setStudent(s);
+        setReports(rows);
         if (!s) {
           setError('未找到该 E4 学生');
         } else {
@@ -94,7 +95,6 @@ export default function E4StudentDetailPage() {
         }
       })
       .catch((err) => setError(err.message));
-    listReportsForStudent(studentId).then(setReports).catch(() => setReports([]));
   }, [studentId]);
 
   useEffect(() => {
@@ -111,11 +111,18 @@ export default function E4StudentDetailPage() {
   }, [trackerId]);
 
   // 会前准备 / 首次报告 / 过程中报告分开展示
-  const prepReports = reports.filter((r) => r.report_type === 'prep');
-  const firstReports = reports.filter((r) => r.report_type === 'first');
-  const progressReports = reports.filter((r) => r.report_type === 'progress');
+  const prepReports = (reports || []).filter((r) => r.report_type === 'prep');
+  const firstReports = (reports || []).filter((r) => r.report_type === 'first');
+  const progressReports = (reports || []).filter((r) => r.report_type === 'progress');
 
   const nextStep = nextStepFor(student, reports);
+  const nextStepBlocked = nextStep.key === 'progress'
+    ? !student?.tracker_profile_id
+    : !nextStep.path && !student?.y4_report_id;
+  function openNextStep() {
+    if (nextStep.linkRequired) setLinkMode('first');
+    else nav(nextStep.path || `/e4/students/${student.id}/new-${nextStep.key}`);
+  }
   // 主按钮 = 下一步对应的那个；其余「生成」按钮退为次要（仍可用）
   const genClass = (key) => (nextStep.key === key ? 'e4-btn-primary' : 'e4-btn-mini');
   const meetingDiff = daysUntil(student?.next_meeting_date);
@@ -217,7 +224,10 @@ export default function E4StudentDetailPage() {
 
   return (
     <div className="e4-page">
-      <button type="button" className="e4-back-link" onClick={() => nav('/e4/students')}><IconBack />学生中心</button>
+      <button type="button" className="e4-back-link" onClick={() => nav('/e4/students')}>
+        <IconBack />
+        学生中心
+      </button>
 
       <div className="e4-detail-head">
         <div className="e4-detail-id">
@@ -225,11 +235,20 @@ export default function E4StudentDetailPage() {
           <div>
             <h1 className="e4-page-title">{student.display_name}</h1>
             <p className="e4-page-subtitle">
-              {[student.grade, student.school, student.gender, student.advisor?.full_name && `导师 ${student.advisor.full_name}`].filter(Boolean).join(' · ') || '资料待完善'}
+              {[
+                student.grade,
+                student.school,
+                student.gender,
+                student.advisor?.full_name && `导师 ${student.advisor.full_name}`,
+              ]
+                .filter(Boolean)
+                .join(' · ') || '资料待完善'}
             </p>
           </div>
         </div>
-        <button type="button" className="e4-btn-ghost" onClick={() => setEditOpen(true)}>编辑资料</button>
+        <button type="button" className="e4-btn-ghost" onClick={() => setEditOpen(true)}>
+          编辑资料
+        </button>
       </div>
 
       <div className="mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-5 gap-y-3 rounded-[10px] border border-[var(--e4-line-2)] bg-[var(--e4-bg-2)] px-4 py-3.5 max-[860px]:grid-cols-1">
@@ -240,14 +259,21 @@ export default function E4StudentDetailPage() {
               {formatMeetingRange(student.next_meeting_date, student.next_meeting_end_date)}
               {meetingRel && (
                 <span
-                  className={meetingDiff === 0
-                    ? 'font-semibold text-amber-500 [body.e4-light_&]:text-amber-700'
-                    : 'text-[var(--e4-ink-3)]'}
+                  className={
+                    meetingDiff === 0
+                      ? 'font-semibold text-amber-500 [body.e4-light_&]:text-amber-700'
+                      : 'text-[var(--e4-ink-3)]'
+                  }
                 >
-                  {' '}· {meetingRel}
+                  {' '}
+                  · {meetingRel}
                 </span>
               )}
-              <span className="text-[var(--e4-ink-2)]"> · {meetingTypeLabel(student.next_meeting_type)}{student.next_meeting_type === 'progress' ? '复盘' : '会议'}</span>
+              <span className="text-[var(--e4-ink-2)]">
+                {' '}
+                · {meetingTypeLabel(student.next_meeting_type)}
+                {student.next_meeting_type === 'progress' ? '复盘' : '会议'}
+              </span>
             </div>
           ) : (
             <div className="mt-0.5 text-[14px] text-[var(--e4-ink-3)]">待安排</div>
@@ -263,47 +289,95 @@ export default function E4StudentDetailPage() {
         <button
           type="button"
           className="e4-btn-primary justify-self-start whitespace-nowrap"
-          disabled={nextStep.key === 'progress' ? !student.tracker_profile_id : !student.y4_report_id}
-          onClick={() => nav(`/e4/students/${student.id}/new-${nextStep.key}`)}
+          onClick={
+            nextStepBlocked
+              ? () => (nextStep.key === 'progress' ? setEditOpen(true) : setLinkMode('manage'))
+              : openNextStep
+          }
           title={
-            nextStep.key === 'progress'
-              ? (student.tracker_profile_id ? '' : '请先关联一表人才学生')
-              : (student.y4_report_id ? '' : '请先关联 Y4 报告')
+            nextStepBlocked ? (nextStep.key === 'progress' ? '请先关联一表人才学生' : '请先关联 Y4 报告') : ''
           }
         >
-          {nextStep.label}
+          {nextStepBlocked ? (nextStep.key === 'progress' ? '关联一表人才' : '关联 Y4 测评') : nextStep.label}
         </button>
       </div>
 
       {student.notes && <p className="e4-detail-notes">{student.notes}</p>}
 
-      <div className="e4-detail-summary">
-        <div className="e4-summary-cell">
-          <span className="e4-summary-value">{prepReports.length}</span>
-          <span className="e4-summary-label">会前准备</span>
-        </div>
-        <div className="e4-summary-cell">
-          <span className="e4-summary-value">{firstReports.length}</span>
-          <span className="e4-summary-label">分析报告</span>
-        </div>
-        <div className="e4-summary-cell">
-          <span className="e4-summary-value">{progressReports.length}</span>
-          <span className="e4-summary-label">过程报告</span>
-        </div>
-        <div className="e4-summary-cell">
-          <span className="e4-summary-value e4-summary-y4">
-            <i className={`e4-summary-dot ${student.y4_report_id ? 'is-on' : 'is-off'}`} />
-            {student.y4_report_id ? '已关联' : '未关联'}
-          </span>
-          <span className="e4-summary-label">Y4 协议</span>
-        </div>
+      <section className="docTitle">
+        <h2>会议文档</h2>
+        <span>{reports?.some((r) => r.status === 'draft') ? '优先显示草稿' : ''}</span>
+      </section>
+      <div className="e4-document-actions">
+        {[
+          ['会前准备', prepReports, 'prep', '/e4/prep/'],
+          ['首次报告', firstReports, 'first', '/e4/reports/'],
+          ['过程报告', progressReports, 'progress', '/e4/progress/'],
+        ].map(([label, arr, type, path]) => {
+          const r = arr.find((x) => x.status === 'draft') || arr[0];
+          const need = type === 'progress' ? !student.tracker_profile_id : !student.y4_report_id;
+          return (
+            <div key={type}>
+              <strong>
+                {label}
+                <span className="docCount">{arr.length} 份</span>
+              </strong>
+              <div className="docMeta">
+                {r
+                  ? (r.status === 'draft' ? '草稿' : '最终版') +
+                    ' · ' +
+                    String(r.updated_at || r.created_at || '').slice(0, 10)
+                  : need
+                    ? type === 'progress'
+                      ? '先关联学习记录'
+                      : '先关联 Y4 报告'
+                    : '可以新建'}
+              </div>
+              {!r && (
+                <span className="guide">
+                  {type === 'prep'
+                    ? '核对 Y4 测评与学科线索，记录会前问题'
+                    : type === 'first'
+                      ? '首次会议后，整理学习力分析与建议'
+                      : '汇总学习时长、科目分布与阶段进展'}
+                </span>
+              )}
+              <div className="e4-action-group">
+                {r && (
+                  <button
+                    className="e4-btn-mini"
+                    onClick={() => nav(path + r.id + (type === 'first' ? '/build' : ''))}
+                  >
+                    {r.status === 'draft' ? '继续编辑' : '打开'}
+                  </button>
+                )}
+                {r && (
+                  <button className="e4-btn-mini" onClick={() => openPrintPreview(r)}>
+                    预览 / 下载 PDF
+                  </button>
+                )}
+                <button
+                  className="e4-btn-mini"
+                  onClick={() =>
+                    need
+                      ? type === 'progress'
+                        ? setEditOpen(true)
+                        : setLinkMode('manage')
+                      : nav('/e4/students/' + student.id + '/new-' + type)
+                  }
+                >
+                  {need ? (type === 'progress' ? '关联一表人才' : '关联 Y4') : '＋ 新建'}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
-
       <div className="e4-detail-cards">
         <section className="e4-info-card">
           <div className="e4-info-card-head">
             <h2>Y4 测评关联</h2>
-            <button type="button" className="e4-btn-mini" onClick={() => setLinkOpen(true)}>
+            <button type="button" className="e4-btn-mini" onClick={() => setLinkMode('manage')}>
               <IconLink />
               {student.y4_report_id ? '更换关联' : student.y4_student_id ? '选择 Y4 报告' : '关联 Y4 学生'}
             </button>
@@ -311,8 +385,17 @@ export default function E4StudentDetailPage() {
           {student.y4_report_id ? (
             <>
               <dl className="e4-def-list">
-                <div><dt>Y4 学生</dt><dd>{student.y4_student_name || `#${student.y4_student_id}`}</dd></div>
-                <div><dt>Y4 报告</dt><dd>#{student.y4_report_id}{student.y4_report_date ? ` · 测评日期 ${student.y4_report_date}` : ''}</dd></div>
+                <div>
+                  <dt>Y4 学生</dt>
+                  <dd>{student.y4_student_name || `#${student.y4_student_id}`}</dd>
+                </div>
+                <div>
+                  <dt>Y4 报告</dt>
+                  <dd>
+                    #{student.y4_report_id}
+                    {student.y4_report_date ? ` · 测评日期 ${student.y4_report_date}` : ''}
+                  </dd>
+                </div>
               </dl>
               <button type="button" className="e4-btn-mini" onClick={openY4Report}>
                 {y4Busy ? '加载中…' : '查看 Y4 原始报告'}
@@ -321,7 +404,10 @@ export default function E4StudentDetailPage() {
           ) : student.y4_student_id ? (
             <>
               <dl className="e4-def-list">
-                <div><dt>Y4 学生</dt><dd>{student.y4_student_name || `#${student.y4_student_id}`}</dd></div>
+                <div>
+                  <dt>Y4 学生</dt>
+                  <dd>{student.y4_student_name || `#${student.y4_student_id}`}</dd>
+                </div>
               </dl>
               <p className="e4-card-hint">报告生成后，可选择一份 Y4 报告用于 E4 首次报告。</p>
             </>
@@ -331,7 +417,12 @@ export default function E4StudentDetailPage() {
         </section>
 
         <section className="e4-info-card">
-          <div className="e4-info-card-head"><h2>一表人才关联</h2></div>
+          <div className="e4-info-card-head">
+            <h2>一表人才关联</h2>
+            <button className="e4-btn-mini" onClick={() => setEditOpen(true)}>
+              {student.tracker_profile_id ? '更换关联' : '关联学生'}
+            </button>
+          </div>
           {student.tracker_profile_id ? (
             <dl className="e4-def-list">
               <div>
@@ -346,15 +437,29 @@ export default function E4StudentDetailPage() {
                 </dd>
               </div>
               {lastRecord && (
-                <div><dt>最后记录</dt><dd>{(() => { const d = localIsoDate(lastRecord); return d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : lastRecord; })()}</dd></div>
+                <div>
+                  <dt>最后记录</dt>
+                  <dd>
+                    {(() => {
+                      const d = localIsoDate(lastRecord);
+                      return d ? `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : lastRecord;
+                    })()}
+                  </dd>
+                </div>
               )}
             </dl>
           ) : (
-            <p className="e4-card-hint">暂未关联。过程中报告（后续功能）将使用一表人才的追踪数据。</p>
+            <p className="e4-card-hint">暂未关联。关联后可用学习记录生成过程报告。</p>
           )}
         </section>
       </div>
 
+      {prepReports.length + firstReports.length + progressReports.length > 0 && (
+        <section className="docTitle">
+          <h2>文档记录</h2>
+          <span>含草稿与最终版</span>
+        </section>
+      )}
       <section className="e4-report-section">
         <div className="e4-info-card-head">
           <h2>首次学习力会议 · 会前准备</h2>
@@ -419,7 +524,9 @@ export default function E4StudentDetailPage() {
           </button>
         </div>
 
-        {firstReports.length === 0 && <p className="e4-card-hint">还没有报告。首次会议后即可生成《首次学习力分析报告》。</p>}
+        {firstReports.length === 0 && (
+          <p className="e4-card-hint">还没有报告。首次会议后即可生成《首次学习力分析报告》。</p>
+        )}
 
         <div className="e4-report-list">
           {firstReports.map((r) => (
@@ -432,7 +539,8 @@ export default function E4StudentDetailPage() {
                   </span>
                 </span>
                 <span className="e4-report-meta">
-                  {r.meeting_date ? `会议 ${r.meeting_date} · ` : ''}{r.report_date ? `报告 ${r.report_date}` : '日期未填写'}
+                  {r.meeting_date ? `会议 ${r.meeting_date} · ` : ''}
+                  {r.report_date ? `报告 ${r.report_date}` : '日期未填写'}
                 </span>
               </div>
               <div className="e4-report-row-actions">
@@ -479,7 +587,8 @@ export default function E4StudentDetailPage() {
                   </span>
                 </span>
                 <span className="e4-report-meta">
-                  {r.report_date ? `报告 ${r.report_date}` : '日期未填写'}{r.created_at ? ` · 创建于 ${String(r.created_at).slice(0, 10)}` : ''}
+                  {r.report_date ? `报告 ${r.report_date}` : '日期未填写'}
+                  {r.created_at ? ` · 创建于 ${String(r.created_at).slice(0, 10)}` : ''}
                 </span>
               </div>
               <div className="e4-report-row-actions">
@@ -496,19 +605,20 @@ export default function E4StudentDetailPage() {
       </section>
 
       <StudentFormModal open={editOpen} initial={student} onClose={() => setEditOpen(false)} onSaved={load} />
-      <Y4LinkModal
-        open={linkOpen}
-        student={student}
-        // 已关联 Y4 学生但缺报告时（建档兜底路径留下的一半关联），
-        // 打开直接进选报告那一步，不必重搜学生
-        initialY4Student={
-          student.y4_student_id && !student.y4_report_id
-            ? { id: student.y4_student_id, name: student.y4_student_name }
-            : null
-        }
-        onClose={() => setLinkOpen(false)}
-        onSaved={load}
-      />
+      {linkMode && (
+        <Y4LinkModal
+          open
+          student={student}
+          onClose={() => setLinkMode(null)}
+          onSaved={(association) => {
+            if (linkMode === 'first' && association.y4_report_id) nav(nextStep.path);
+            else {
+              setY4Md('');
+              load();
+            }
+          }}
+        />
+      )}
 
       {ctxMenu && (
         <div
@@ -519,9 +629,13 @@ export default function E4StudentDetailPage() {
           <button
             type="button"
             className="is-danger"
-            onClick={() => { setDeleteTarget(ctxMenu.report); setCtxMenu(null); }}
+            onClick={() => {
+              setDeleteTarget(ctxMenu.report);
+              setCtxMenu(null);
+            }}
           >
-            <IconTrash />删除报告
+            <IconTrash />
+            删除报告
           </button>
         </div>
       )}
@@ -530,13 +644,20 @@ export default function E4StudentDetailPage() {
         open={y4Open}
         onClose={() => setY4Open(false)}
         title="Y4 原始报告"
-        subtitle={student.y4_student_name ? `${student.y4_student_name} · 报告 #${student.y4_report_id}` : `报告 #${student.y4_report_id}`}
+        subtitle={
+          student.y4_student_name
+            ? `${student.y4_student_name} · 报告 #${student.y4_report_id}`
+            : `报告 #${student.y4_report_id}`
+        }
         width={860}
       >
         {y4Error ? (
           <div className="e4-inline-error">{y4Error}</div>
         ) : y4Busy ? (
-          <div className="e4-fetch-progress"><div className="e4-spinner" /><span>正在读取 Y4 报告…</span></div>
+          <div className="e4-fetch-progress">
+            <div className="e4-spinner" />
+            <span>正在读取 Y4 报告…</span>
+          </div>
         ) : (
           <pre className="e4-md-preview">{y4Md || '（报告内容为空）'}</pre>
         )}
@@ -550,7 +671,9 @@ export default function E4StudentDetailPage() {
         width={400}
         footer={
           <>
-            <button type="button" className="e4-btn-ghost" onClick={() => setDeleteTarget(null)}>取消</button>
+            <button type="button" className="e4-btn-ghost" onClick={() => setDeleteTarget(null)}>
+              取消
+            </button>
             <button type="button" className="e4-btn-primary" disabled={deleting} onClick={confirmDelete}>
               {deleting ? '删除中…' : '确认删除'}
             </button>

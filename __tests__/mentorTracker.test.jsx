@@ -104,14 +104,14 @@ describe('学生管理 · 今天 tab', () => {
     setup();
     renderPage();
     await readyList();
-    expect(screen.getByRole('tab', { name: /全部学生/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(screen.getByRole('navigation')).getByRole('button', { name: /全部学生/ })).toHaveAttribute('aria-current', 'page');
   });
 
   it('今天：日期、抬头、待发卡片、这周谁记了', async () => {
     setup({ drafts: [draft()] });
     renderPage('/mentor?tab=today');
     await waitFor(() => expect(screen.getByText('今天有 1 条消息要发')).toBeInTheDocument());
-    expect(screen.getByRole('tab', { name: /今天/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(screen.getByRole('navigation')).getByRole('button', { name: /今天/ })).toHaveAttribute('aria-current', 'page');
     const queue = await screen.findByRole('region', { name: '待发消息' });
     expect(within(queue).getByText('数学二次函数那节，你把例题抄了一遍。')).toBeInTheDocument();
     expect(within(queue).getByText('每日表扬')).toBeInTheDocument();
@@ -254,7 +254,7 @@ describe('学生管理 · 全部学生 tab', () => {
     setup();
     renderPage('/mentor?tab=today');
     await readyToday();
-    fireEvent.click(screen.getByRole('tab', { name: /全部学生/ }));
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: /全部学生/ }));
     await waitFor(() => expect(url()).toBe('/mentor'));
     await readyList();
 

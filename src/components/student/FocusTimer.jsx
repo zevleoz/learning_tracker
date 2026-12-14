@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronLeft } from 'lucide-react';
 import FocusVine from './FocusVine.jsx';
 import {
   emptyFocusSession, FOCUS_HEARTBEAT_MS, FOCUS_SUSPEND_MS, FOCUS_INTERVAL_MS, FOCUS_REST_MS,
@@ -161,6 +162,7 @@ function StudentFocusTimer({ userId, onRecord }) {
         // A new tab resumes from the last confirmed tick.
         next = interruptFocus(next, next.lastSeenAt);
       }
+      if (next.phase === 'away' && !next.returnedAt) next.returnedAt = at;
       persist(next);
       setNotice(task && next.task !== task ? '当前专注尚未结束。' : '');
       if (next.phase === 'review') showRecord(next);
@@ -172,7 +174,7 @@ function StudentFocusTimer({ userId, onRecord }) {
     const at = Date.now();
     persist({
       ...current, owner: tab.current, phase: 'focus', segmentAt: at, lastSeenAt: at,
-      workMs: current.workMs + extraMinutes * minute,
+      workMs: current.workMs + extraMinutes * minute, returnedAt: 0,
     });
     setPanel('');
     setOpen(true);
@@ -225,7 +227,13 @@ function StudentFocusTimer({ userId, onRecord }) {
       if (latest.owner !== tab.current) { relinquish(latest); return; }
       const at = Date.now();
       const age = at - current.lastSeenAt;
-      if (current.phase === 'focus' && age > FOCUS_SUSPEND_MS) departure();
+      if (current.phase === 'away' && !current.returnedAt) {
+        // The time spent deciding what to credit is never part of the gap.
+        persist({ ...current, returnedAt: at });
+      } else if (current.phase === 'focus' && age > FOCUS_SUSPEND_MS) {
+        persist({ ...interruptFocus(current, at), returnedAt: at });
+        setPanel('');
+      }
       else if (current.phase === 'focus' && age >= FOCUS_HEARTBEAT_MS) persist({ ...current, lastSeenAt: at });
       else if (current.phase === 'focus' || current.phase === 'rest' || current.phase === 'away') setNow(at);
     }
@@ -305,6 +313,7 @@ function StudentFocusTimer({ userId, onRecord }) {
   }
 
   const running = session.phase === 'focus';
+  const dimmed = running && panel === 'dim';
   const resting = session.phase === 'rest';
   const away = session.phase === 'away';
   const ownTab = session.owner === tab.current;
@@ -313,7 +322,7 @@ function StudentFocusTimer({ userId, onRecord }) {
   const restTime = Math.max(0, session.restUntil - now);
   const shownClock = resting ? formatFocusClock(Math.ceil(restTime / 1000) * 1000) : clock;
   const sameSessionThoughts = session.thoughts.filter(thought => thought.sessionId === session.id);
-  const maxAway = Math.floor(Math.max(0, now - session.awayAt) / minute);
+  const maxAway = Math.floor(Math.max(0, (session.returnedAt || now) - session.awayAt) / minute);
   const taskLabel = session.task || (away ? '计时已暂停' : '专注中');
 
   return (
@@ -345,13 +354,21 @@ function StudentFocusTimer({ userId, onRecord }) {
       )}
       {createPortal(
         <dialog ref={dialogRef} className="yb-focus-overlay" role="dialog" aria-label="专注" aria-modal={open || undefined}
-          data-no-swipe onCancel={event => { event.preventDefault(); collapse(); }}
+          data-no-swipe onCancel={event => { event.preventDefault(); if (dimmed) setPanel(''); else collapse(); }}
           onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
-          {open && (
+          {open && dimmed && (
+            <button type="button" className="yb-focus-dim" autoFocus onClick={() => setPanel('')} aria-label="退出暗屏">
+              <time className="yb-focus-digits">{clock}</time>
+              <span>{wakeLock.label} · 轻触退出暗屏</span>
+              {elapsed >= session.nextRestAt && <span>可以歇一会儿了</span>}
+            </button>
+          )}
+          {open && !dimmed && (
             <div className="yb-focus-layout">
               <div className="yb-focus-landscape" aria-hidden="true"><FocusVine elapsed={elapsed} running={running} /></div>
               <div className="yb-focus-nav">
-                <button type="button" onClick={collapse}>‹ 收起</button>
+                <button type="button" onClick={collapse}><ChevronLeft size={17} aria-hidden="true" />收起</button>
+                {running && !panel && <button type="button" onClick={() => setPanel('dim')}>暗屏</button>}
                 {running && <button type="button" aria-pressed={wakeLock.pressed} disabled={wakeLock.disabled} onClick={wakeLock.toggle}>{wakeLock.label}</button>}
               </div>
               <div className="yb-focus-reading">
@@ -371,20 +388,20 @@ function StudentFocusTimer({ userId, onRecord }) {
                 )}
                 {away && (
                   <>
-                    <p role="status">页面离开前台，计时已暂停。如果锁屏后仍在学习，可以补记这段时间。</p>
-                    <div className="yb-focus-actions">
+                    <p role="status">已暂停 · {maxAway ? `离开 ${maxAway} 分钟` : '离开不足 1 分钟'}，未计入专注。</p>
+                    <div className="yb-focus-actions yb-focus-away-actions">
                       <button type="button" className="yb-focus-primary" onClick={() => resume()}>继续计时</button>
-                      {maxAway > 0 && <button type="button" onClick={() => { setAwayMinutes(''); setPanel('include'); }}>补记离开时间</button>}
+                      {maxAway > 0 && <button type="button" aria-expanded={panel === 'include'} onClick={() => { setAwayMinutes(''); setPanel(panel === 'include' ? '' : 'include'); }}>补记离开时间</button>}
                       <button type="button" onClick={finish}>结束本次</button>
                     </div>
                     {panel === 'include' && (
                       <form className="yb-focus-details" onSubmit={event => {
                         event.preventDefault();
                         const value = Number(awayMinutes);
-                        if (Number.isInteger(value) && value >= 0 && value <= maxAway) resume(value);
+                        if (Number.isInteger(value) && value > 0 && value <= maxAway) resume(value);
                       }}>
-                        <label>离开期间实际学习了几分钟？
-                          <input required type="number" min="0" max={maxAway} step="1" inputMode="numeric" value={awayMinutes}
+                        <label>离开期间实际学习了几分钟？（最多 {maxAway} 分钟）
+                          <input required type="number" min="1" max={maxAway} step="1" inputMode="numeric" value={awayMinutes}
                             onChange={event => setAwayMinutes(event.target.value)} autoFocus />
                         </label>
                         <button className="yb-focus-primary" type="submit">确认并继续</button>

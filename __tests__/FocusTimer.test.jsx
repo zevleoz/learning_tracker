@@ -95,7 +95,10 @@ test('background time is excluded until explicitly added and rest time stays sep
   act(()=>jest.advanceTimersByTime(125000));
   hidden.mockReturnValue(false);
   fireEvent(document,new Event('visibilitychange'));
+  expect(document.querySelector('.yb-focus-digits')).toHaveTextContent('00:30');
+  act(()=>jest.advanceTimersByTime(65000));
   await click('补记离开时间');
+  expect(screen.getByRole('spinbutton')).toHaveAttribute('max','2');
   fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'1'}});
   await click('确认并继续');
   await click('歇一会儿');
@@ -116,4 +119,29 @@ test('another tab claiming the review blocks a stale save',async()=>{
   await click(/^保存记录/);
   expect(await screen.findByText(/本轮状态已更新/)).toBeInTheDocument();
   expect(supabase.__getCallHistory().some(x=>x.table==='learning_sessions'&&x.method==='insert')).toBe(false);
+});
+
+test('dim mode keeps the wake lock and elapsed time, then releases on rest', async () => {
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+  const release = jest.fn(async () => {});
+  const request = jest.fn(async () => ({ release, addEventListener: jest.fn() }));
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
+  try {
+    jest.useFakeTimers();
+    shell();
+    await click('开始专注：英语阅读');
+    await screen.findByText('屏幕常亮 · 已开');
+    await click('暗屏');
+    act(() => { jest.advanceTimersByTime(5000); });
+    expect(screen.getByRole('button', { name: '退出暗屏' })).toHaveTextContent('00:05');
+    expect(document.querySelector('.yb-focus-vine')).toBeNull();
+    expect(release).not.toHaveBeenCalled();
+    await click('退出暗屏');
+    expect(request).toHaveBeenCalledTimes(1);
+    await click('歇一会儿');
+    expect(release).toHaveBeenCalledTimes(1);
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'wakeLock', previous);
+    else delete navigator.wakeLock;
+  }
 });

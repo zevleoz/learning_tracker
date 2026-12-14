@@ -126,6 +126,20 @@ describe('Learning · 保存失败暂存与补传', () => {
     expect(loadOutbox()).toHaveLength(0);
     expect(supabase.__getTableData('learning_sessions')).toHaveLength(1);
   });
+  test('a future offline draft stays local while an eligible record syncs', async () => {
+    seedBase();
+    const item = (id, session_date) => ({
+      id, kind: 'learning_session', savedAt: '2026-01-05T10:00:00Z',
+      payload: { student_id: 'test-user-1', course_id: 'course-1', session_date,
+        start_time: '09:00:00', end_time: '10:00:00', duration_minutes: 60 },
+    });
+    const future = item('later', '2099-01-05');
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify([future, item('past', '2020-01-05')]));
+    renderLearning();
+    await waitFor(() => expect(loadOutbox()).toEqual([future]));
+    expect(supabase.__getTableData('learning_sessions').map(r => r.session_date)).toEqual(['2020-01-05']);
+  });
+
   test('同时触发多次冲刷（挂载 + online 事件 + 点重试）：同一条暂存只写一次', async () => {
     seedBase();
     const payload = {

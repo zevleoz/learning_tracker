@@ -31,11 +31,11 @@ function PickerSheet({ title, close, children }) {
 export function JournalDatePicker(props) {
   const small = useMediaQuery('(max-width: 899px), (pointer: coarse)');
   const [open, setOpen] = useState(false);
-  if (!small) return <DatePicker {...props} contentClassName="yb-jp-calendar-pop"/>;
+  if (!small) return <DatePicker {...props} disableFuture contentClassName="yb-jp-calendar-pop"/>;
   const date = parseISO(props.value || '');
   const today = new Date();
   function choose(day) {
-    if (!day) return;
+    if (!day || day > today) return;
     props.onChange(format(day, 'yyyy-MM-dd'));
     setOpen(false);
   }
@@ -46,7 +46,8 @@ export function JournalDatePicker(props) {
     </button>
     {open && <PickerSheet title="学习日期" close={() => setOpen(false)}>
       <DayPicker mode="single" locale={zhCN} weekStartsOn={1} className="yb-jp-calendar"
-        defaultMonth={isValid(date)?date:today} selected={isValid(date)?date:undefined}
+        disabled={{after:today}} endMonth={today}
+        defaultMonth={isValid(date) && date <= today ? date : today} selected={isValid(date)?date:undefined}
         onSelect={choose} required showOutsideDays />
       <div className="yb-jp-days">{['前天','昨天','今天'].map((name,i)=>
         <button key={name} type="button" onClick={()=>choose(subDays(today,2-i))}>{name}</button>)}</div>

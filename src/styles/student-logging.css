@@ -420,8 +420,19 @@
 }
 
 .yb-focus-record-actions { color: var(--lg-ink); font-size: 13px; }
-.yb-focus-record-actions > div { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
-.yb-focus-record-actions strong { flex:1; min-width:90px; }
-.yb-focus-record-actions button { background:none; border:0; color:var(--lg-crest-text); min-height:44px; padding:0 6px; cursor:pointer; }
-.yb-focus-record-actions button:last-child { color:var(--lg-ink-3); }
-.yb-focus-record-actions p { color:var(--lg-ink-2); margin:0 0 6px; }
+.yb-focus-record-actions > div { display:flex; align-items:center; gap:8px; }
+.yb-focus-record-actions strong { flex:1; font-size:14px; line-height:1.3; }
+.yb-focus-record-actions button { display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; border:0; border-radius:14px; font-size:14px; font-weight:600; background:var(--lg-surface); color:var(--lg-crest-text); min-height:46px; padding:0 13px; cursor:pointer; }
+.yb-focus-record-actions button:last-child { background:transparent; color:var(--lg-ink-2); font-weight:500; padding-inline:9px; }
+.yb-focus-record-actions button:active { background:var(--lg-line); }
+@media(max-width:899px) {
+  .yb-sheet--journal:has(.yb-focus-record-actions) .yb-sheet__h { padding-block:4px 2px; }
+  .yb-sheet--journal:has(.yb-focus-record-actions) .yb-sheet__b { padding-top:0; }
+  .yb-sheet--journal .yb-form:has(.yb-focus-record-actions) { gap:8px; }
+  .yb-focus-record-actions { padding-inline:5px 0; }
+}
+@media(max-width:360px) {
+  .yb-focus-record-actions > div { gap:3px; }
+  .yb-focus-record-actions button { padding-inline:8px; }
+}
+.yb-focus-record-actions p { color:var(--lg-ink-2); margin:4px 0 0; font-size:12px; }

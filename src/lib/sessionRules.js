@@ -8,6 +8,7 @@
 // - eval_type：保存了客观值（含 N/A）为 2，否则为 1。
 // - 待补填：category=3 且 grade_label is null 且 score is null 且 deleted_at is null。
 
+import { todayISO } from './date.js';
 import { SUBJECTIVE_STEPS } from './rating.js';
 
 // 学习行为类别（category）— 与数据库/分析面板一致：1=学习 2=复习 3=练习
@@ -253,6 +254,9 @@ export function validateSession({ courseId, dateStr, startStr, endStr, formValue
   const duration = computeDuration(startStr, endStr);
   if ((startStr && endStr) && (!duration || duration <= 0)) {
     errors.time = '结束时间需晚于开始时间';
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) && dateStr > todayISO()) {
+    errors.time = '学习日期不能晚于今天';
   }
   return errors;
 }

@@ -557,6 +557,8 @@ export default function LearningPage() {
       for (const item of items) {
         if (item.kind !== 'learning_session') { removeFromOutbox(item.id); continue; }
         const p = item.payload;
+        // Preserve older offline drafts without uploading a future date or blocking other entries.
+        if (p.session_date > toDateStr(new Date())) continue;
         let conflict;
         try {
           conflict = await findConflict(p, p.student_id);

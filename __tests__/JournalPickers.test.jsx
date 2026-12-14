@@ -52,3 +52,18 @@ test('Calendar can close without changing the date and select a day in a leap mo
   fireEvent.click(screen.getByRole('button',{name:/2024年2月29日/}));
   expect(change).toHaveBeenCalledWith('2024-02-29');
 });
+
+test('mobile journal disables tomorrow and allows today',()=>{
+  jest.useFakeTimers({now:new Date(2026,11,14,0,1)});
+  try {
+    const change=jest.fn();
+    render(<JournalDatePicker value="2026-12-13" onChange={change}/>);
+    fireEvent.click(screen.getByRole('button',{name:/12月13日/}));
+    const future=screen.getByRole('button',{name:/2026年12月15日/});
+    expect(future).toBeDisabled();
+    fireEvent.click(future);
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'今天'}));
+    expect(change).toHaveBeenCalledWith('2026-12-14');
+  } finally { jest.useRealTimers(); }
+});

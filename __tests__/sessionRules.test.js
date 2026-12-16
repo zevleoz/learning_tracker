@@ -472,3 +472,13 @@ describe('选时长时的基准（durationAnchor / endFromStart）', () => {
     expect(endFromStart('', 30)).toBeNull();
   });
 });
+
+test('journal rejects future dates until local midnight, including year rollover', () => {
+  jest.useFakeTimers({now:new Date(2026,11,31,23,59)});
+  try {
+    const values={courseId:'c',startStr:'09:00',endStr:'10:00',formValue:'自主复习',dateStr:'2027-01-01'};
+    expect(validateSession(values)).toEqual({time:'学习日期不能晚于今天'});
+    jest.setSystemTime(new Date(2027,0,1,0,1));
+    expect(validateSession(values)).toEqual({});
+  } finally { jest.useRealTimers(); }
+});

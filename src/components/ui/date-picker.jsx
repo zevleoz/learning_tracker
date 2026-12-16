@@ -43,6 +43,7 @@ export function DatePicker({
   allowClear = true,
   disabled = false,
   range = false,
+  disableFuture = false,
   trigger,
   defaultOpen = false,
   onOpenChange,
@@ -239,6 +240,8 @@ export function DatePicker({
           ) : (
             <Calendar
               mode="single"
+              disabled={disableFuture ? { after: new Date() } : undefined}
+              endMonth={disableFuture ? new Date() : undefined}
               selected={hasSingle ? singleDate : undefined}
               defaultMonth={hasSingle ? singleDate : new Date()}
               onSelect={handleSelect}

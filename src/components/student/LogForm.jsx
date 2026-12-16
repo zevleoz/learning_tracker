@@ -1,20 +1,25 @@
+import FocusRecordActions from './FocusRecordActions.jsx';
 import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import DatePicker from '../ui/date-picker.jsx';
+import { createPortal } from 'react-dom';
+import { ChapterUnitSelects, JournalDatePicker } from './JournalPickers.jsx';
+import LogCourseEditor from './LogCourseEditor.jsx';
+import LogCoursePicker, { manageCoursesPath, rankLogCourses } from './LogCoursePicker.jsx';
 import GradeChips from './GradeChips.jsx';
 import { SUBJECTIVE_STEPS } from '../../lib/rating.js';
 import {
   CATEGORY_OPTS, FORM_PRESET_BY_CATEGORY, ALL_FORM_PRESET, OBJECTIVE_STEPS,
   DEFAULT_EVAL_STATE, CLEAR_GRADE_WARNING,
   computeDuration, startFromEnd, deriveFromEnd, evalStateFromRow, shouldWarnClearGrade,
-  orderCoursesByRecent, defaultChapterUnit, resolveTimes, parseTimeShorthand, shiftTime,
+  defaultChapterUnit, resolveTimes, parseTimeShorthand, shiftTime,
 } from '../../lib/sessionRules.js';
 import { useMediaQuery } from '../../lib/useMediaQuery.js';
 import { useSegDrag } from '../../lib/segDrag.js';
 import '../../styles/student-logging.css';
 
 const DURATION_CHIPS = [25, 45, 60, 90, 120];
-const COURSE_CHIP_LIMIT = 4;
+const COURSE_SHORTCUT_COUNT = 3;
+const newFormsFor = category => (FORM_PRESET_BY_CATEGORY[category] || FORM_PRESET_BY_CATEGORY[1]).slice(0, 3);
 
 function pad(n) { return String(n).padStart(2, '0'); }
 function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
@@ -152,56 +157,6 @@ function SubjectiveScale({ idx, onChange, disabled, labelId }) {
   );
 }
 
-/* ============ 章节 / 单元：两个下拉 ============ */
-function ChapterUnitSelects({ course, chapterId, unitId, onChange, disabled }) {
-  if (!course) return null;
-  const chapters = course.chapters || [];
-  if (!chapters.length) {
-    return (
-      <p className="yb-note">
-        这门课还没有章节（章节可不选）。<Link to="/me/courses?edit=1" className="yb-manage">添加章节</Link>
-      </p>
-    );
-  }
-  const ch = chapters.find(c => c.id === chapterId);
-  const units = ch?.units || [];
-  // 章节 / 单元已被删除时保留原值，别因为改个备注就清掉
-  const missingChapter = !!chapterId && !ch;
-  const missingUnit = !!unitId && !units.some(u => u.id === unitId);
-
-  return (
-    <div className="yb-cu">
-      <label className="yb-cu__f">
-        <span>章节</span>
-        <select
-          className="yb-input"
-          value={chapterId}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value, '')}
-        >
-          <option value="">不选章节</option>
-          {missingChapter && <option value={chapterId}>已删除的章节</option>}
-          {chapters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </label>
-      <label className="yb-cu__f">
-        <span>单元</span>
-        <select
-          className="yb-input"
-          value={unitId}
-          disabled={disabled || !ch}
-          onChange={(e) => onChange(chapterId, e.target.value)}
-        >
-          <option value="">整章</option>
-          {missingUnit && <option value={unitId}>已删除的单元</option>}
-          {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select>
-      </label>
-    </div>
-  );
-}
-
-/* ============ 时间输入（桌面用文本快捷键，手机保留原生 time） ============ */
 function TimeTextInput({ value, onCommit, disabled, className, label }) {
   const [draft, setDraft] = useState(value || '');
   const [bad, setBad] = useState(false);
@@ -253,8 +208,8 @@ function TimeTextInput({ value, onCommit, disabled, className, label }) {
 // layout='sheet' 为手机底部弹层（单列），layout='two-col' 为桌面记录页内嵌表单（按行对齐）。
 const LogForm = forwardRef(function LogForm({
   layout = 'sheet', open = true, mode = 'new', editRow = null, preset = null,
-  courses = [], loadingCourses = false, recent = [], customForms = [],
-  onAddCustomForm, onSave, onClose, onCancelEdit, busy = false,
+  dateTarget, userId, courses = [], loadingCourses = false, recent = [], customForms = [],
+  onSave, onClose, onCancelEdit, busy = false,
 }, ref) {
   // 内嵌表单常驻页面（切 tab 也不卸载），未保存的草稿留在组件 state 里
   const active = open || layout === 'two-col';
@@ -271,17 +226,18 @@ const LogForm = forwardRef(function LogForm({
   const [endStr, setEndStr] = useState('');
   const [category, setCategory] = useState(1);
   const [formValue, setFormValue] = useState('');
-  const [addingCustom, setAddingCustom] = useState(false);
-  const [customInput, setCustomInput] = useState('');
   const [subjIdx, setSubjIdx] = useState(DEFAULT_EVAL_STATE.subjIdx);
   const [objIdx, setObjIdx] = useState(DEFAULT_EVAL_STATE.objIdx);
+  const [gradeChosen, setGradeChosen] = useState(false);
   const [objDeferred, setObjDeferred] = useState(false);
   const [isObjNA, setIsObjNA] = useState(false);
   const [editHadGrade, setEditHadGrade] = useState(false);
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState({});
+  const [courseEditor, setCourseEditor] = useState(null);
 
-  const orderedCourses = useMemo(() => orderCoursesByRecent(courses, recent), [courses, recent]);
+  const orderedCourses = useMemo(() => rankLogCourses(courses, recent, preset), [courses, recent, preset]);
+  const shortcutIds = useRef(null);
   const courseById = useMemo(() => new Map(courses.map(c => [c.id, c])), [courses]);
   const activeCourse = courseById.get(courseId);
 
@@ -352,6 +308,7 @@ const LogForm = forwardRef(function LogForm({
     setDateStr(d);
     setStartStr(''); setEndStr(''); setTyped([]);
     setNotes('');
+    setGradeChosen(false);
     setSubjIdx(DEFAULT_EVAL_STATE.subjIdx); setObjIdx(DEFAULT_EVAL_STATE.objIdx);
     setObjDeferred(DEFAULT_EVAL_STATE.objDeferred); setIsObjNA(DEFAULT_EVAL_STATE.isObjNA);
     initialRef.current = {
@@ -377,7 +334,9 @@ const LogForm = forwardRef(function LogForm({
   requestCloseRef.current = requestClose;
   useEffect(() => {
     if (!open) return undefined;
-    const onCloseLog = () => requestCloseRef.current();
+    const onCloseLog = () => {
+      if (!rootRef.current?.querySelector('dialog[open]')) requestCloseRef.current();
+    };
     window.addEventListener('yb:close-log', onCloseLog);
     return () => window.removeEventListener('yb:close-log', onCloseLog);
   }, [open]);
@@ -385,10 +344,9 @@ const LogForm = forwardRef(function LogForm({
   // 打开时按 新建 / 编辑 / 预填 重置表单；同时留一份快照给「关前确认」
   useEffect(() => {
     if (!active) return;
+    shortcutIds.current = null;
     autoShiftBase.current = null;
     setErrors({});
-    setAddingCustom(false);
-    setCustomInput('');
     let next;
     if (editing) {
       const r = editRow;
@@ -431,20 +389,20 @@ const LogForm = forwardRef(function LogForm({
       const derived = p.durationMinutes > 0 ? deriveFromEnd(new Date(), p.durationMinutes) : null;
       if (derived && derived.dateStr !== todayStr) autoShiftBase.current = todayStr;
       const cat = [1, 2, 3].includes(p.category) ? p.category : 1;
-      // 预填的形式只接受该类别的预设、学生自己的自定义形式或最近记录里出现过的形式
-      const knownForms = [...(FORM_PRESET_BY_CATEGORY[cat] || []), ...customForms, ...recent.map(r => r.form)];
+      // 保留既有「再记一次」及提醒深链接的形式，普通新记录仍只展示三个选项。
+      const knownForms = [...(FORM_PRESET_BY_CATEGORY[cat] || []), ...customForms, ...recent.map(row => row.form)];
       next = {
         courseId: cid,
         chapterId, unitId,
-        dateStr: derived ? derived.dateStr : todayStr,
-        startStr: derived ? derived.startStr : '',
-        endStr: derived ? derived.endStr : '',
+        dateStr: p.dateStr || derived?.dateStr || todayStr,
+        startStr: p.startStr ?? derived?.startStr ?? '',
+        endStr: p.endStr ?? derived?.endStr ?? '',
         category: cat,
         formValue: p.form && knownForms.includes(p.form) ? p.form : '',
         subjIdx: DEFAULT_EVAL_STATE.subjIdx, objIdx: DEFAULT_EVAL_STATE.objIdx,
         objDeferred: DEFAULT_EVAL_STATE.objDeferred, isObjNA: DEFAULT_EVAL_STATE.isObjNA,
         editHadGrade: false,
-        notes: '',
+        notes: p.notes || '',
         // 预填的时间来自时长，不算亲手填过（显示为「自动」）
         typed: [],
       };
@@ -457,6 +415,7 @@ const LogForm = forwardRef(function LogForm({
     setEndStr(next.endStr);
     setCategory(next.category);
     setFormValue(next.formValue);
+    setGradeChosen(false);
     setSubjIdx(next.subjIdx); setObjIdx(next.objIdx); setObjDeferred(next.objDeferred);
     setIsObjNA(next.isObjNA); setEditHadGrade(next.editHadGrade);
     setNotes(next.notes);
@@ -504,26 +463,14 @@ const LogForm = forwardRef(function LogForm({
 
   const currentPreset = FORM_PRESET_BY_CATEGORY[category] || FORM_PRESET_BY_CATEGORY[1];
   const customForCategory = customForms.filter(n => !ALL_FORM_PRESET.includes(n));
-  const formOptions = [...currentPreset, ...customForCategory];
+  const formOptions = editing ? [...currentPreset, ...customForCategory] : newFormsFor(category);
   if (formValue && !formOptions.includes(formValue)) formOptions.push(formValue);
 
   function pickCategory(k) {
     setCategory(k);
     // 切换类别时，若当前形式不在新列表里就清空，避免提交时漏选
-    const next = [...(FORM_PRESET_BY_CATEGORY[k] || []), ...customForCategory];
+    const next = editing ? [...(FORM_PRESET_BY_CATEGORY[k] || []), ...customForCategory] : newFormsFor(k);
     if (formValue && !next.includes(formValue)) setFormValue('');
-  }
-
-  async function addCustom() {
-    const name = customInput.trim();
-    if (!name) return;
-    const ok = await onAddCustomForm?.(name);
-    if (ok) {
-      setFormValue(name);
-      setAddingCustom(false);
-      setCustomInput('');
-      setErrors(e => ({ ...e, form: undefined }));
-    }
   }
 
   const duration = computeDuration(startStr, endStr);
@@ -538,8 +485,12 @@ const LogForm = forwardRef(function LogForm({
     if (m === 'na') { setObjDeferred(false); setIsObjNA(true); }
   }
 
-  // 课程不多时用按钮，一点即选；超过 COURSE_CHIP_LIMIT 门改用下拉（最近用过的排前），免得按钮挤成好几行
-  const courseAsSelect = orderedCourses.length > COURSE_CHIP_LIMIT;
+  const dirty = isDirty();
+  const preferredShortcuts = orderedCourses.slice(0, COURSE_SHORTCUT_COUNT);
+  if (!shortcutIds.current || !dirty) shortcutIds.current = preferredShortcuts.map(course => course.id);
+  const fixedShortcuts = shortcutIds.current.map(id => courseById.get(id)).filter(Boolean);
+  const shortcuts = [...new Set([...fixedShortcuts, ...orderedCourses])].slice(0, COURSE_SHORTCUT_COUNT);
+  const shortcutSelected = shortcuts.some(course => course.id === courseId);
 
   function onFormKeyDown(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -572,72 +523,71 @@ const LogForm = forwardRef(function LogForm({
   };
 
   /* --- 字段 --- */
+  function addCoursePath(level) {
+    setCourseEditor({ level, courseId, chapterId });
+  }
+
+  const manageCourseLink = userId
+    ? <button type="button" className="yb-manage" disabled={busy} onClick={() => addCoursePath(0)}>＋ 添加课程</button>
+    : <Link to={manageCoursesPath} className="yb-manage">＋ 添加课程</Link>;
+
   const chapterUnit = (
     <ChapterUnitSelects
       course={activeCourse}
+      add={userId && activeCourse?.created_by === userId ? addCoursePath : undefined}
       chapterId={chapterId}
       unitId={unitId}
       disabled={busy}
       onChange={(c, u) => { setChapterId(c); setUnitId(u); }}
     />
   );
-  const courseField = courseAsSelect ? (
-    <div className="yb-field">
-      <div className="yb-course-row">
-        <label className="yb-cu__f">
-          <span>课程</span>
-          <select
-            className={`yb-input${errors.course ? ' err' : ''}`}
-            value={courseId}
-            disabled={busy}
-            onChange={(e) => pickCourse(e.target.value)}
-          >
-            {!courseId && <option value="">选择课程</option>}
-            {orderedCourses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        {chapterUnit}
-      </div>
-      {errors.course && <span className="yb-err">{errors.course}</span>}
-      <Link to="/me/courses?edit=1" className="yb-manage yb-manage--end">添加课程 / 章节 / 单元</Link>
-    </div>
-  ) : (
-    <div className="yb-field">
+  const courseField = (
+    <div className="yb-field yb-log-section yb-log-courses">
       <div className="yb-label">
         <span id={`${subjLabelId}-course`}>课程</span>
-        <Link to="/me/courses?edit=1" className="yb-manage">添加课程 / 章节 / 单元</Link>
+        {manageCourseLink}
       </div>
-      <div className="yb-chips" role="group" aria-labelledby={`${subjLabelId}-course`}>
-        {orderedCourses.map(c => (
-          <button key={c.id} type="button" className="yb-chip" aria-pressed={c.id === courseId}
-            onClick={() => pickCourse(c.id)} disabled={busy}>
-            {c.name}
+      <div className="yb-course-shortcuts" role="group" aria-labelledby={`${subjLabelId}-course`}
+        style={{ '--yb-shortcut-columns': Math.min(shortcuts.length + 1, orderedCourses.length) }}>
+        {shortcuts.map(course => (
+          <button key={course.id} type="button" className="yb-chip" title={course.name}
+            aria-pressed={course.id === courseId} onClick={() => pickCourse(course.id)} disabled={busy}>
+            <span>{course.name}</span>
           </button>
         ))}
+        {orderedCourses.length > shortcuts.length && (
+          <LogCoursePicker courses={orderedCourses} value={courseId}
+            displaySelection={!shortcutSelected} onPick={pickCourse} disabled={busy}
+            onAdd={userId ? () => addCoursePath(0) : undefined} />
+        )}
       </div>
-      {errors.course && <span className="yb-err">{errors.course}</span>}
+      {errors.course && <span className="yb-err" role="alert">{errors.course}</span>}
       {chapterUnit}
     </div>
   );
 
+  const dateField = (
+    <label className="yb-times__date">
+      <span className={dateTarget ? 'yb-sr' : undefined}>日期</span>
+      <JournalDatePicker
+        value={dateStr}
+        onChange={pickDate}
+        disabled={busy}
+        allowClear={false}
+        className="h-[38px] rounded-xl text-sm font-normal"
+        placeholder="选择日期"
+      />
+    </label>
+  );
+
   const timeField = (
-    <div className="yb-field">
+    <div className="yb-field yb-log-section yb-log-time">
       <div className="yb-label">
         <span>时间{duration ? <> · <b className="num">{duration} 分钟</b></> : null}</span>
         <span>{startStr && endStr ? `${startStr}–${endStr}` : lastTyped === 'start' && startStr ? '选时长，按开始时间往后推' : '选时长，结束按现在、开始往前推'}</span>
       </div>
       <div className="yb-times">
-        <label className="yb-times__date">
-          日期
-          <DatePicker
-            value={dateStr}
-            onChange={pickDate}
-            disabled={busy}
-            allowClear={false}
-            className="h-[38px] rounded-xl text-sm font-normal"
-            placeholder="选择日期"
-          />
-        </label>
+        {dateTarget ? createPortal(dateField, dateTarget) : dateField}
         <div className="yb-timerow">
           <div className="yb-timecol">
             <div className="yb-timecol__h">
@@ -683,8 +633,8 @@ const LogForm = forwardRef(function LogForm({
   );
 
   const categoryField = (
-    <div className="yb-field">
-      <div className="yb-label">类别 · 形式</div>
+    <div className="yb-field yb-log-section yb-log-activity">
+      <div className="yb-label">学习方式</div>
       <RadioSeg
         label="学习行为类别"
         value={category}
@@ -699,33 +649,13 @@ const LogForm = forwardRef(function LogForm({
             {n}
           </button>
         ))}
-        {!addingCustom && (
-          <button type="button" className="yb-chip ghost" onClick={() => setAddingCustom(true)} disabled={busy}>
-            ＋ 自定义
-          </button>
-        )}
       </div>
-      {addingCustom && (
-        <div className="yb-row">
-          <input type="text" className="yb-input grow"
-            placeholder="填写一个新的形式名称，如：家教辅导"
-            aria-label="新的学习行为形式"
-            value={customInput}
-            onChange={(e) => setCustomInput(e.target.value)}
-            disabled={busy}
-            autoFocus
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }}
-          />
-          <button type="button" className="yb-btn sm" onClick={addCustom} disabled={busy}>添加</button>
-          <button type="button" className="yb-btn sm quiet" onClick={() => { setAddingCustom(false); setCustomInput(''); }} disabled={busy}>取消</button>
-        </div>
-      )}
       {errors.form && <span className="yb-err">{errors.form}</span>}
     </div>
   );
 
   const subjectiveField = (
-    <div className="yb-field">
+    <div className="yb-field yb-log-section yb-log-rating">
       <div className="yb-label">
         <span id={subjLabelId}><span>主观评价</span> · <span className="em">{SUBJECTIVE_STEPS[subjIdx].label}</span></span>
         <span>必填</span>
@@ -735,8 +665,13 @@ const LogForm = forwardRef(function LogForm({
   );
 
   const objectiveField = category === 3 ? (
-    <div className="yb-field">
-      <div className="yb-label"><span>客观评价</span><span>仅练习 · 可选</span></div>
+    <div className="yb-field yb-log-section yb-log-grade">
+      <div className="yb-label">
+        <span>客观评价</span>
+        <span>{!editing && objMode === 'now' && !gradeChosen
+          ? `可选 · 默认 ${OBJECTIVE_STEPS[DEFAULT_EVAL_STATE.objIdx].label}`
+          : '仅练习 · 可选'}</span>
+      </div>
       <RadioSeg
         label="客观评价填写方式"
         value={objMode}
@@ -751,7 +686,14 @@ const LogForm = forwardRef(function LogForm({
       {objMode === 'now' && (
         <GradeChips
           value={OBJECTIVE_STEPS[objIdx]?.label}
-          onChange={(g) => { const i = OBJECTIVE_STEPS.findIndex(s => s.label === g); if (i >= 0) { setObjIdx(i); setIsObjNA(false); } }}
+          onChange={grade => {
+            const index = OBJECTIVE_STEPS.findIndex(step => step.label === grade);
+            if (index >= 0) {
+              setObjIdx(index);
+              setGradeChosen(true);
+              setIsObjNA(false);
+            }
+          }}
           disabled={busy}
         />
       )}
@@ -768,7 +710,7 @@ const LogForm = forwardRef(function LogForm({
   ) : null;
 
   const notesField = (
-    <div className="yb-field">
+    <div className="yb-field yb-log-section yb-log-notes">
       <label className="yb-label" htmlFor={`${subjLabelId}-notes`}>备注（可选）</label>
       <textarea
         id={`${subjLabelId}-notes`}
@@ -803,29 +745,21 @@ const LogForm = forwardRef(function LogForm({
     <div className="yb-empty">
       <b>还没有课程</b>
       需要先创建课程大纲，才能记录学习行为。
-      <div><Link to="/me/courses?edit=1" className="yb-btn sm">去创建课程</Link></div>
+      <div>{manageCourseLink}</div>
     </div>
-  ) : layout === 'two-col' ? (
-    // 桌面：一行一组、左右对齐（课程 → 时间 → 类别·形式 | 主观评价 → 客观评价 → 备注）
-    <>
-      {courseField}
-      {timeField}
-      <div className="yb-form__pair">
-        {categoryField}
-        {subjectiveField}
-      </div>
-      {objectiveField}
-      {notesField}
-    </>
   ) : (
-    <>
-      {courseField}
-      {timeField}
-      {categoryField}
-      {subjectiveField}
-      {objectiveField}
-      {notesField}
-    </>
+    <div className="yb-log-fields">
+      <div className="yb-log-main">
+        {timeField}
+        {courseField}
+        {categoryField}
+      </div>
+      <div className="yb-log-assessment">
+        {subjectiveField}
+        {objectiveField}
+        {notesField}
+      </div>
+    </div>
   );
 
   return (
@@ -844,8 +778,20 @@ const LogForm = forwardRef(function LogForm({
           )}
         </div>
       )}
+      {open && !editing && <FocusRecordActions preset={preset} userId={userId} busy={busy} />}
       {body}
       {saveBar}
+      {courseEditor && (
+        <LogCourseEditor userId={userId} courses={courses} context={courseEditor}
+          onClose={() => setCourseEditor(null)}
+          onSelect={chosen => {
+            setCourseId(chosen.courseId);
+            setChapterId(chosen.chapterId);
+            setUnitId(chosen.unitId);
+            setErrors(previous => ({ ...previous, course: undefined }));
+          }}
+        />
+      )}
     </section>
   );
 });

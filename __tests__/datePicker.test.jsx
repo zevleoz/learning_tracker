@@ -142,3 +142,12 @@ describe('DatePicker 范围交互', () => {
     expect(openRange.spy).not.toHaveBeenCalled();
   });
 });
+
+test('desktop single-date picker can restrict dates to today and earlier',()=>{
+  jest.useFakeTimers({now:new Date(2026,11,14,12)});
+  try {
+    render(<DatePicker disableFuture defaultOpen value="2026-12-13"/>);
+    expect(screen.getByRole('button',{name:/2026年12月15日/})).toBeDisabled();
+    expect(screen.getByRole('button',{name:/2026年12月14日/})).toBeEnabled();
+  } finally { jest.useRealTimers(); }
+});

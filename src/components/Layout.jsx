@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/useAuth.js';
 import { syncSubscription } from '../lib/push.js';
+import FocusTimer from './student/FocusTimer.jsx';
 import ToastHost from './ToastHost.jsx';
 import { supabase } from '../lib/supabase.js';
 import { prefetchStudentPages } from '../pages/student/loaders.js';
@@ -347,7 +348,7 @@ export default function Layout() {
   // 桌面快捷键：N 记一笔 · 1–4 切页 · Esc 关闭面板。输入框内、带修饰键、已有弹层时不响应
   useEffect(() => {
     function onKeyDown(e) {
-      if (onMentorSurface || e.defaultPrevented || e.isComposing) return;
+      if (onMentorSurface || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
       if (e.key === 'Escape') {
         window.dispatchEvent(new CustomEvent('yb:close-log'));
         return;
@@ -399,6 +400,8 @@ export default function Layout() {
         <Outlet />
       </main>
 
+      {userId && <FocusTimer key={userId} userId={userId} onRecord={preset =>
+        nav('/records', { state: { focusRecord: preset, focusUser: userId } })} />}
       <ToastHost />
 
       {/* 同一份 DOM，三种形态（见 index.css）：

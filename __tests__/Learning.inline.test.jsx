@@ -245,8 +245,8 @@ describe('桌面不再弹对话框：＋ 记一下只跳到记录页并聚焦内
   });
 });
 
-describe('课程多于 4 门时用下拉', () => {
-  test('5 门课：课程改为下拉，选课后章节跟着换，保存写入所选课程', async () => {
+describe('常用课程及全部课程', () => {
+  test('5 门课：保留快捷选项并搜索全部课程，选课后章节跟着换，保存写入所选课程', async () => {
     setViewport(1280);
     const extra = [2, 3, 4, 5].map(n => ({
       ...COURSE_ROW, id: `course-${n}`, name: `课程${n}`,
@@ -256,25 +256,28 @@ describe('课程多于 4 门时用下拉', () => {
     supabase.__setTableData('learning_sessions', []);
     supabase.__setTableData('user_learning_forms', []);
     renderLearning();
-    const select = await screen.findByRole('combobox', { name: '课程' });
-    expect(screen.queryByRole('button', { name: '数学' })).toBeNull();
-    fireEvent.change(select, { target: { value: 'course-3' } });
-    expect(screen.getByRole('combobox', { name: '章节' })).toHaveValue('ch-3');
+    const all = await screen.findByRole('button', { name: /^全部课程/ });
+    expect(screen.getByRole('button', { name: '课程5' })).toBeInTheDocument();
+    fireEvent.click(all);
+    const search = await screen.findByRole('combobox', { name: '搜索课程' });
+    fireEvent.change(search, { target: { value: '数学' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(screen.getByRole('combobox', { name: '章节' })).toHaveValue('ch-1');
     const [start, end] = document.querySelectorAll('input[type="time"]');
     fireEvent.change(start, { target: { value: '10:00' } });
     fireEvent.change(end, { target: { value: '10:30' } });
     fireEvent.click(screen.getByRole('button', { name: '自主预习' }));
     fireEvent.click(screen.getByRole('button', SAVE));
     await waitFor(() => expect(lastCall('insert')).toBeDefined());
-    expect(lastCall('insert').args).toMatchObject({ course_id: 'course-3', chapter_id: 'ch-3' });
+    expect(lastCall('insert').args).toMatchObject({ course_id: 'course-1', chapter_id: 'ch-1' });
   });
 
-  test('4 门以内仍是按钮', async () => {
+  test('只有一门课时不显示全部课程', async () => {
     setViewport(1280);
     seed();
     renderLearning();
     expect(await screen.findByRole('button', { name: '数学', pressed: true })).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: '课程' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^全部课程/ })).toBeNull();
   });
 });
 

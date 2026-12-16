@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toLocalDateStr } from '../../lib/date.js';
-import { usePlanValue } from '../../lib/dailyPlan.js';
+import { useFocusPreference, usePlanValue } from '../../lib/dailyPlan.js';
 import '../../styles/student-plan.css';
 
 function parseItems(raw) {
@@ -10,7 +10,7 @@ function parseItems(raw) {
   } catch { return []; }
 }
 
-function Entry({ item, change, remove, addAfter, focus }) {
+function Entry({ item, change, remove, addAfter, focus, focusEnabled }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const field = ref.current;
@@ -26,11 +26,14 @@ function Entry({ item, change, remove, addAfter, focus }) {
       onKeyDown={e => {
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); addAfter(); }
       }} />
+    {focusEnabled && <button type="button" className="plan-focus-start" disabled={!item.text.trim()}
+      aria-label={'开始专注：' + item.text} onClick={() => window.dispatchEvent(new CustomEvent('focus-plan', { detail: item.text.trim() }))}>开始</button>}
     <button type="button" aria-label={'删除计划：' + item.text} onClick={remove}>×</button>
   </div>;
 }
 
 export default function DailyPlan({ userId, today }) {
+  const [focusEnabled] = useFocusPreference(userId);
   const [selected, setSelected] = useState(null);
   const day = selected || today;
   const date = new Date(day + 'T12:00:00');
@@ -60,7 +63,7 @@ export default function DailyPlan({ userId, today }) {
         <span>{date.toLocaleDateString('zh-CN',{weekday:'long'})} · {items.length ? items.filter(i => i.done).length + ' / ' + items.length + ' 已完成' : '还没有计划'}</span></div>
       <div className="agenda-nav"><button aria-label="前一天" onClick={() => step(-1)}>‹</button><button aria-label="后一天" onClick={() => step(1)}>›</button></div>
     </header>
-    <div className="plan-rows">{items.map(item => <Entry key={item.id} item={item} focus={item.id === focusId}
+    <div className="plan-rows">{items.map(item => <Entry focusEnabled={focusEnabled} key={item.id} item={item} focus={item.id === focusId}
       change={patch => edit(list => list.map(row => row.id === item.id ? { ...row, ...patch } : row))}
       remove={() => edit(list => list.filter(row => row.id !== item.id))} addAfter={() => add('',item.id)} />)}</div>
     <form className="plan-composer" onSubmit={e => {

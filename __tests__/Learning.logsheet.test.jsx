@@ -120,13 +120,16 @@ describe('记一下 · 客观评价三种方式', () => {
     await openSheet();
     setTimes('08:00', '08:30');
     fireEvent.click(screen.getByRole('radio', { name: '练习' }));
-    fireEvent.click(screen.getByRole('button', { name: '学校作业' }));
+    expect(screen.queryByRole('button', { name: '学校作业' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: '学习行为形式' })).getAllByRole('button'))
+      .toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: '自主练习' }));
     fireEvent.click(screen.getByRole('radio', { name: 'A-' }));
     fireEvent.click(screen.getByRole('radio', { name: '完全掌握' }));
     expect(screen.getByText(/对应百分制 90–92/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', SAVE));
     await waitFor(() => expect(lastCall('insert')).toBeDefined());
-    expect(lastCall('insert').args).toMatchObject({ grade_label: 'A-', eval_type: 2, self_rating: 100, form: '学校作业' });
+    expect(lastCall('insert').args).toMatchObject({ grade_label: 'A-', eval_type: 2, self_rating: 100, form: '自主练习' });
   });
 
   test('非练习：grade_label null，eval_type 1；切类别清空不属于新类别的形式', async () => {
@@ -638,6 +641,46 @@ describe('记一下 · 章节 / 单元两个下拉', () => {
     await waitFor(() => expect(lastCall('insert')).toBeDefined());
     expect(lastCall('insert').args).toMatchObject({ course_id: 'course-m', chapter_id: 'ch-b', unit_id: 'u-c' });
   });
+});
+
+test('在记一下内创建课程、章节和单元，保留本次记录的时间与备注', async () => {
+  seed();
+  supabase.__setTableData('profiles', [{ id: 'test-user-1', school_id: 'school-1' }]);
+  const originalShow = HTMLDialogElement.prototype.showModal;
+  const originalClose = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
+  try {
+    renderLearning();
+    await openSheet();
+    setTimes('08:00', '08:40');
+    fireEvent.change(screen.getByRole('textbox', { name: '备注（可选）' }), { target: { value: '继续学习' } });
+    fireEvent.click(screen.getByRole('button', { name: '＋ 添加课程' }));
+    const editor = within(await screen.findByRole('dialog', { name: '添加课程' }));
+    fireEvent.change(editor.getByLabelText('课程名称'), { target: { value: '生物' } });
+    fireEvent.change(editor.getByLabelText('章节名称（选填）'), { target: { value: '细胞' } });
+    fireEvent.change(editor.getByLabelText('单元名称（选填）'), { target: { value: '细胞膜' } });
+    fireEvent.click(editor.getByRole('button', { name: '保存并选用' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '添加课程' })).toBeNull());
+    expect(screen.getByRole('button', { name: '生物', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '章节' })).toHaveDisplayValue('细胞');
+    expect(screen.getByRole('combobox', { name: '单元' })).toHaveDisplayValue('细胞膜');
+    fireEvent.click(screen.getByRole('button', { name: '自主预习' }));
+    fireEvent.click(screen.getByRole('button', SAVE));
+    await waitFor(() => expect(lastCall('insert')).toBeDefined());
+    expect(lastCall('insert').args).toMatchObject({
+      duration_minutes: 40, notes: '继续学习',
+      course_id: expect.any(String), chapter_id: expect.any(String), unit_id: expect.any(String),
+    });
+  } finally {
+    cleanup();
+    HTMLDialogElement.prototype.showModal = originalShow;
+    HTMLDialogElement.prototype.close = originalClose;
+  }
 });
 
 describe('记一下 · 关前确认', () => {

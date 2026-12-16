@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion, useDragControls } from 'framer-motion';
 import { X } from 'lucide-react';
@@ -9,7 +9,7 @@ import '../../styles/student-logging.css';
 
 /* ============ Sheet：手机底部弹层 / 桌面右侧面板 ============ */
 export function Sheet({
-  open, onClose, onRequestClose = onClose, title, children, footer, headerExtra,
+  open, onClose, onRequestClose = onClose, title, children, footer, headerExtra, variant,
 }) {
   const desktop = useMediaQuery('(min-width: 900px)');
   const reduce = useReducedMotion();
@@ -83,7 +83,7 @@ export function Sheet({
           />
           <motion.div
             ref={panelRef}
-            className="yb-sheet"
+            className={variant ? `yb-sheet yb-sheet--${variant}` : "yb-sheet"}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
@@ -124,31 +124,36 @@ export function Sheet({
 // 表单本身在 LogForm；这里只负责弹层与关闭确认的桥接。
 export default function LogSheet({
   open, onClose, mode = 'new', editRow = null, preset = null,
-  courses = [], loadingCourses = false, recent = [], customForms = [],
-  onAddCustomForm, onSave, busy = false,
+  userId, courses = [], loadingCourses = false, recent = [], customForms = [],
+  onSave, busy = false,
 }) {
   const formRef = useRef(null);
+  const [dateTarget, setDateTarget] = useState(null);
+  const mobile = useMediaQuery('(max-width: 899px)');
   const editing = mode === 'edit' && !!editRow;
 
   return (
     <Sheet
       open={open}
+      variant="journal"
       onClose={onClose}
       onRequestClose={() => formRef.current?.requestClose()}
       title={editing ? '编辑记录' : '记一下'}
+      headerExtra={mobile ? <div className="yb-log-header-date" ref={setDateTarget} /> : undefined}
     >
       <LogForm
         ref={formRef}
+        dateTarget={mobile ? dateTarget : null}
         open={open}
         layout="sheet"
         mode={mode}
         editRow={editRow}
         preset={preset}
+        userId={userId}
         courses={courses}
         loadingCourses={loadingCourses}
         recent={recent}
         customForms={customForms}
-        onAddCustomForm={onAddCustomForm}
         onSave={onSave}
         onClose={onClose}
         busy={busy}

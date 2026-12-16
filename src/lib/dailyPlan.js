@@ -37,3 +37,8 @@ export function usePlanPreference(userId) {
   const [value, write] = usePlanValue('yb.plan.visible.' + userId);
   return [value !== 'off', enabled => write(enabled ? 'on' : 'off')];
 }
+
+export function useFocusPreference(userId) {
+  const [value, write] = usePlanValue('yb.focus.enabled.' + userId);
+  return [value !== 'off', enabled => write(enabled ? 'on' : 'off')];
+}

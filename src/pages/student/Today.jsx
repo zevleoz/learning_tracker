@@ -15,7 +15,7 @@ import { patch } from '../../lib/studentCache.js';
 import { KEYS } from '../../lib/studentResources.js';
 import { toast } from '../../lib/toast.js';
 import DailyPlan from '../../components/student/DailyPlan.jsx';
-import { usePlanPreference } from '../../lib/dailyPlan.js';
+import { useFocusPreference, usePlanPreference } from '../../lib/dailyPlan.js';
 import '../../styles/student-home.css';
 
 const CIRC = 2 * Math.PI * 45;
@@ -88,6 +88,7 @@ export default function Today({ today: todayProp } = {}) {
   const {
     loading, error, reload, sessions, pendingInvites, today, profile, userId, historyReady, windowStart,
   } = useStudentData({ today: todayProp });
+  const [focusEnabled] = useFocusPreference(userId);
   const [planEnabled] = usePlanPreference(userId);
   const todayStr = toLocalDateStr(today);
 
@@ -162,7 +163,7 @@ export default function Today({ today: todayProp } = {}) {
         <h1 className="sh-h1">{greeting(today)}{name ? `，${name}` : ''}</h1>
       </header>
 
-      <div id="student-focus-slot" />
+      {focusEnabled && <div id="student-focus-slot" />}
       <div className="sh-grid today">
         {showPushCard && (
           <section className="sh-card sh-wide sh-pushcard" aria-label="开启提醒">

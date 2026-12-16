@@ -399,3 +399,21 @@ describe('提醒设置 · 邮件兜底与测试通知', () => {
     expect(push.sendTestNotification).not.toHaveBeenCalled();
   });
 });
+
+test('focus timer preference persists independently of daily plans for this student', () => {
+  seed();
+  const key = 'yb.focus.enabled.u1';
+  localStorage.removeItem(key);
+  const { unmount } = renderAt('/me', <Me />);
+  const toggle = () => screen.getByRole('switch', { name: '专注计时' });
+  expect(toggle()).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(toggle());
+  expect(localStorage.getItem(key)).toBe('off');
+  expect(screen.getByRole('switch', {name:'显示每日计划'})).toHaveAttribute('aria-checked','true');
+  unmount();
+  renderAt('/me', <Me />);
+  expect(toggle()).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(toggle());
+  expect(toggle()).toHaveAttribute('aria-checked', 'true');
+  localStorage.removeItem(key);
+});

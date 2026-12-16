@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft } from 'lucide-react';
+import { useFocusPreference } from '../../lib/dailyPlan.js';
 import FocusVine from './FocusVine.jsx';
 import {
   emptyFocusSession, FOCUS_HEARTBEAT_MS, FOCUS_SUSPEND_MS, FOCUS_INTERVAL_MS, FOCUS_REST_MS,
@@ -12,9 +13,10 @@ import '../../styles/student-focus.css';
 const minute = 60_000;
 const createId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-function useFocusSlot() {
+function useFocusSlot(enabled) {
   const [slot, setSlot] = useState(null);
   useEffect(() => {
+    if (!enabled) { setSlot(null); return; }
     let previous;
     const find = () => {
       const next = document.getElementById('student-focus-slot');
@@ -24,7 +26,7 @@ function useFocusSlot() {
     const observer = new MutationObserver(find);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, []);
+  }, [enabled]);
   return slot;
 }
 
@@ -85,7 +87,8 @@ const launcherLabel = {
 };
 
 function StudentFocusTimer({ userId, onRecord }) {
-  const slot = useFocusSlot();
+  const [enabled] = useFocusPreference(userId);
+  const slot = useFocusSlot(enabled);
   const [session, setSession] = useState(() => getFocusSession(userId));
   const state = useRef(session);
   const tab = useRef(null);
@@ -102,7 +105,7 @@ function StudentFocusTimer({ userId, onRecord }) {
   const dialogRef = useRef(null);
   const returnFocus = useRef(null);
   const thoughtRef = useRef(null);
-  const wakeLock = useScreenWakeLock(open && session.phase === 'focus' && session.owner === tab.current);
+  const wakeLock = useScreenWakeLock(enabled && open && session.phase === 'focus' && session.owner === tab.current);
 
   function reflect(next) {
     state.current = next;
@@ -212,7 +215,7 @@ function StudentFocusTimer({ userId, onRecord }) {
   }
 
   useEffect(() => {
-    alive.current = true;
+    alive.current = enabled;
     function departure() {
       const current = state.current;
       if (current.phase !== 'focus' || getFocusSession(userId).owner !== tab.current) return;
@@ -259,6 +262,23 @@ function StudentFocusTimer({ userId, onRecord }) {
         setOpen(false);
       }
     }
+    // A record already open in another tab can still finish saving while disabled.
+    if (!enabled) {
+      setOpen(false);
+      setPanel('');
+      const current = getFocusSession(userId);
+      if (current.phase === 'focus' || (current.phase === 'away' && !current.returnedAt)) {
+        const paused = interruptFocus(current, current.lastSeenAt);
+        persist({ ...paused, returnedAt: paused.awayAt });
+      }
+      window.addEventListener('focus-saved', review);
+      window.addEventListener('focus-discard', review);
+      return () => {
+        window.removeEventListener('focus-saved', review);
+        window.removeEventListener('focus-discard', review);
+      };
+    }
+    reflect(getFocusSession(userId));
     const interval = window.setInterval(() => {
       const { phase } = state.current;
       if (phase === 'focus' || phase === 'rest' || (phase === 'away' && dialogRef.current?.open)) check();
@@ -284,7 +304,7 @@ function StudentFocusTimer({ userId, onRecord }) {
     };
     // The event handlers use state and callback refs so they stay current across navigation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, [userId, enabled]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -311,6 +331,8 @@ function StudentFocusTimer({ userId, onRecord }) {
     persist(holdFocusThought(current, Date.now()));
     setPanel('');
   }
+
+  if (!enabled) return null;
 
   const running = session.phase === 'focus';
   const dimmed = running && panel === 'dim';

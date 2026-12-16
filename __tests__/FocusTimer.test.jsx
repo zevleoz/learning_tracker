@@ -145,3 +145,26 @@ test('dim mode keeps the wake lock and elapsed time, then releases on rest', asy
     else delete navigator.wakeLock;
   }
 });
+
+test('disabling focus hides both launchers and preserves only elapsed study time', async () => {
+  jest.useFakeTimers();
+  shell();
+  await click('开始专注：英语阅读');
+  act(() => jest.advanceTimersByTime(65000));
+  const key = 'yb.focus.enabled.focus-user';
+  function preference(value) {
+    localStorage.setItem(key, value);
+    fireEvent(window, new StorageEvent('storage', { key, newValue: value }));
+  }
+  preference('off');
+  expect(screen.queryByRole('dialog', {name:'专注'})).toBeNull();
+  expect(screen.queryByRole('button', {name:/专注|继续本轮/})).toBeNull();
+  expect(screen.getByDisplayValue('英语阅读')).toBeInTheDocument();
+  fireEvent(window, new CustomEvent('focus-plan', {detail:'英语阅读'}));
+  act(() => jest.advanceTimersByTime(180000));
+  preference('on');
+  await click('继续本轮');
+  expect(screen.queryByRole('button', {name:'补记离开时间'})).toBeNull();
+  await click('继续计时');
+  expect(document.querySelector('.yb-focus-digits')).toHaveTextContent('01:05');
+});
